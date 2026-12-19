@@ -166,6 +166,11 @@ export async function runProductCheck(
           is_sample: Boolean(data.is_sample),
         } as CheckProductResponse,
       };
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError' && !signal?.aborted) {
+        throw new Error('The live n8n pipeline timed out after 90 seconds. Please retry.');
+      }
+      throw err;
     } finally {
       window.clearTimeout(timeoutId);
       signal?.removeEventListener('abort', onAbort);
@@ -254,6 +259,11 @@ export async function runFeatureCheck(
       execution_source: data.execution_source || 'n8n_static_data',
       feature_executed: data.feature_executed || feature,
     } as CheckProductResponse;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError' && !signal?.aborted) {
+      throw new Error(`Request timed out waiting for the n8n webhook (${feature.replace(/_/g, ' ')}). Please retry.`);
+    }
+    throw err;
   } finally {
     window.clearTimeout(timeoutId);
     signal?.removeEventListener('abort', onAbort);
@@ -314,6 +324,11 @@ export async function runComparisonCheck(
           execution_source: data.execution_source || 'n8n_static_data',
           feature_executed: data.feature_executed || 'evidence_compare',
         } as CheckProductResponse;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError' && !signal?.aborted) {
+          throw new Error('Request timed out waiting for the n8n webhook (evidence compare). Please retry.');
+        }
+        throw err;
       } finally {
         window.clearTimeout(timeoutId);
         signal?.removeEventListener('abort', onAbort);

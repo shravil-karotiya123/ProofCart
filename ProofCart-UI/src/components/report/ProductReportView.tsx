@@ -16,6 +16,7 @@ interface ProductReportViewProps {
   product: ProductReportRecord;
   language: SupportedLanguage;
   onCompareProduct: () => void;
+  onSwitchProduct: () => void;
   onCheckAnother: () => void;
   onOpenSettings: () => void;
 }
@@ -24,6 +25,7 @@ export function ProductReportView({
   product,
   language,
   onCompareProduct,
+  onSwitchProduct,
   onCheckAnother,
   onOpenSettings,
 }: ProductReportViewProps) {
@@ -89,6 +91,9 @@ export function ProductReportView({
             <Button variant="secondary" size="compact" onClick={() => window.print()}>
               <Printer className="h-4 w-4" aria-hidden="true" />
               <span>Print report</span>
+            </Button>
+            <Button variant="secondary" size="compact" onClick={onSwitchProduct}>
+              Switch product
             </Button>
             <Button variant="secondary" size="compact" onClick={onCheckAnother}>
               {copy.checkAnotherAction}

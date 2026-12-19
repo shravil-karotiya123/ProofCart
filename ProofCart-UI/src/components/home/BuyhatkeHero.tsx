@@ -17,6 +17,7 @@ interface BuyhatkeHeroProps {
   settings: ProofCartSettings;
   onOpenSample: (sampleId: string) => void;
   onOpenFeature: (feature: Exclude<ProofCartFeature, 'evidence_compare'>, sampleId: string) => void;
+  onOpenFeaturePicker: (feature: ProofCartFeature, initialIds?: string[]) => void;
   onOpenCompareSample: (ids: string[]) => void;
   onOpenSettings: () => void;
   onFocusSearch: () => void;
@@ -37,6 +38,7 @@ export function BuyhatkeHero({
   settings,
   onOpenSample,
   onOpenFeature,
+  onOpenFeaturePicker,
   onOpenCompareSample,
   onOpenSettings,
   onFocusSearch,
@@ -115,14 +117,14 @@ export function BuyhatkeHero({
                   onClick={() => onOpenFeature('conflict_alerts', 'dermaglow-spf50')}
                   className="text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2"
                 >
-                  View Sample
+                  Quick Demo
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenFeature('conflict_alerts', 'boat-airdopes-141')}
-                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
+                  onClick={() => onOpenFeaturePicker('conflict_alerts', ['boat-airdopes-141'])}
+                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
                 >
-                  Try It
+                  Choose Product
                 </button>
               </div>
             </div>
@@ -169,10 +171,10 @@ export function BuyhatkeHero({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenCompareSample(['boat-airdopes-141', 'noise-buds-vs104-max'])}
-                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
+                  onClick={() => onOpenFeaturePicker('evidence_compare')}
+                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
                 >
-                  Compare
+                  Choose &amp; Compare
                 </button>
               </div>
             </div>
@@ -213,10 +215,10 @@ export function BuyhatkeHero({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenFeature('claim_verifier', 'dermaglow-spf50')}
-                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
+                  onClick={() => onOpenFeaturePicker('claim_verifier', ['dermaglow-spf50'])}
+                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
                 >
-                  Try It
+                  Choose Product
                 </button>
               </div>
             </div>
@@ -261,10 +263,10 @@ export function BuyhatkeHero({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenFeature('source_fact_sheet', 'lg-qned-ai-tv')}
-                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
+                  onClick={() => onOpenFeaturePicker('source_fact_sheet', ['lg-qned-ai-tv'])}
+                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
                 >
-                  Try It
+                  Choose Product
                 </button>
               </div>
             </div>

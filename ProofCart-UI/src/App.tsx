@@ -15,12 +15,7 @@ import { DisambiguationModal } from '@/components/modals/DisambiguationModal';
 import { ConnectionDrawer } from '@/components/modals/ConnectionDrawer';
 import { EDITORIAL_EASE } from '@/components/ui/Primitives';
 import { localizeProduct } from '@/data/sampleReports';
-import {
-  createAnySampleResponse,
-  runComparisonCheck,
-  runFeatureCheck,
-  runProductCheck,
-} from '@/lib/api';
+import { createAnySampleResponse, runComparisonCheck, runFeatureCheck, runProductCheck } from '@/lib/api';
 import {
   clearHistory,
   loadHistory,
@@ -29,6 +24,7 @@ import {
   saveHistoryEntry,
   saveSettings,
 } from '@/lib/storage';
+import { FEATURE_META } from '@/lib/catalog';
 import { isValidBarcode, isValidHttpUrl, isValidWebhookUrl } from '@/lib/format';
 import type {
   CheckProductResponse,
@@ -38,6 +34,7 @@ import type {
   ProductReportRecord,
   ProofCartFeature,
   ProofCartSettings,
+  RequestedCategory,
   SupportedLanguage,
 } from '@/types/report';
 
@@ -73,6 +70,11 @@ export default function App() {
   const [disambiguateOptions, setDisambiguateOptions] = useState<DisambiguationOption[]>([]);
   const [disambiguateQuery, setDisambiguateQuery] = useState('');
   const [comparePickerOpen, setComparePickerOpen] = useState(false);
+  const [pickerFeature, setPickerFeature] = useState<ProofCartFeature>('evidence_compare');
+  const [pickerInitialIds, setPickerInitialIds] = useState<string[]>([
+    'pink-tws-earbuds',
+    'noise-over-ear-headphones',
+  ]);
   const [compareSelectedIds, setCompareSelectedIds] = useState<string[]>([
     'pink-tws-earbuds',
     'noise-over-ear-headphones',
@@ -160,7 +162,7 @@ export default function App() {
   };
 
   const executeCheck = useCallback(
-    async (reqDraft: CheckRequestDraft) => {
+    async (reqDraft: CheckRequestDraft, scrollTargetId?: string) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -209,7 +211,7 @@ export default function App() {
               await new Promise((r) => window.setTimeout(r, 150));
             }
           }
-          openReport(result.response);
+          openReport(result.response, scrollTargetId);
         }
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -330,11 +332,86 @@ export default function App() {
     [language, settings]
   );
 
+  const handleOpenFeaturePicker = useCallback(
+    (feature: ProofCartFeature, initialIds?: string[]) => {
+      setPickerFeature(feature);
+      setPickerInitialIds(
+        initialIds && initialIds.length > 0
+          ? initialIds
+          : feature === 'evidence_compare'
+            ? compareSelectedIds
+            : FEATURE_META[feature].defaultIds
+      );
+      setComparePickerOpen(true);
+    },
+    [compareSelectedIds]
+  );
+
+  const handleConfirmCustomLive = useCallback(
+    async (feature: ProofCartFeature, queries: string[], category: RequestedCategory) => {
+      setComparePickerOpen(false);
+      if (feature === 'evidence_compare') {
+        abortRef.current?.abort();
+        const controller = new AbortController();
+        abortRef.current = controller;
+        setDraft({
+          mode: 'product',
+          value: `Live Compare (${queries.join(' vs ')})`,
+          category,
+          language,
+        });
+        setFormError(null);
+        setProgressError(null);
+        setProgressStage(0);
+        setProgressIndeterminate(true);
+        setActiveRoute('progress');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        try {
+          const resp = await runComparisonCheck(
+            queries.map((product) => ({ product, category })),
+            language,
+            settings,
+            controller.signal
+          );
+          if (controller.signal.aborted) return;
+          setActiveComparison(resp);
+          setActiveRoute('compare');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err) {
+          if (controller.signal.aborted) return;
+          setProgressError(
+            err instanceof Error ? err.message : 'Live comparison could not be generated via n8n. Please retry.'
+          );
+          setActiveRoute('progress');
+        }
+        return;
+      }
+
+      const value = queries[0];
+      const sectionId = FEATURE_META[feature].sectionId;
+      executeCheck(
+        {
+          mode: detectMode(value),
+          value,
+          category,
+          language,
+        },
+        sectionId
+      );
+    },
+    [executeCheck, language, settings]
+  );
+
   const handleAddToCompare = (productId: string) => {
     setCompareSelectedIds((prev) => {
-      if (prev.includes(productId)) return prev;
-      if (prev.length >= 3) return [prev[1], prev[2], productId];
-      return [...prev, productId];
+      const next = prev.includes(productId)
+        ? prev
+        : prev.length >= 3
+          ? [prev[1], prev[2], productId]
+          : [...prev, productId];
+      setPickerFeature('evidence_compare');
+      setPickerInitialIds(next);
+      return next;
     });
     setComparePickerOpen(true);
   };
@@ -421,6 +498,7 @@ export default function App() {
                     settings={settings}
                     onOpenSample={openSampleById}
                     onOpenFeature={executeFeatureCheck}
+                    onOpenFeaturePicker={handleOpenFeaturePicker}
                     onOpenCompareSample={handleOpenCompareSample}
                     onOpenSettings={() => setSettingsOpen(true)}
                     onFocusSearch={() => document.getElementById('global-search-input')?.focus()}
@@ -481,6 +559,12 @@ export default function App() {
                     product={activeReport}
                     language={language}
                     onCompareProduct={() => handleAddToCompare(activeReport.sample_id || 'pink-tws-earbuds')}
+                    onSwitchProduct={() =>
+                      handleOpenFeaturePicker(
+                        (activeReport.feature_executed as ProofCartFeature) || 'source_fact_sheet',
+                        activeReport.sample_id ? [activeReport.sample_id] : undefined
+                      )
+                    }
                     onCheckAnother={() => {
                       setFormError(null);
                       setActiveRoute('home');
@@ -501,7 +585,7 @@ export default function App() {
                 >
                   <ComparisonView
                     response={activeComparison}
-                    onOpenPicker={() => setComparePickerOpen(true)}
+                    onOpenPicker={() => handleOpenFeaturePicker('evidence_compare', compareSelectedIds)}
                     onOpenProduct={(product) => {
                       setActiveReport(
                         product.is_sample ? localizeProduct(product, language) : product
@@ -556,10 +640,17 @@ export default function App() {
 
         <ComparePickerModal
           open={comparePickerOpen}
-          initialSelectedIds={compareSelectedIds}
+          feature={pickerFeature}
+          initialSelectedIds={pickerInitialIds}
           history={history}
           onClose={() => setComparePickerOpen(false)}
-          onConfirm={handleOpenCompareSample}
+          onFeatureChange={setPickerFeature}
+          onConfirmCompare={handleOpenCompareSample}
+          onConfirmSingle={(feat, sampleId) => {
+            setComparePickerOpen(false);
+            executeFeatureCheck(feat, sampleId);
+          }}
+          onConfirmCustomLive={handleConfirmCustomLive}
         />
 
         <ConnectionDrawer
