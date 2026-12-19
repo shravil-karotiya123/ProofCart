@@ -963,9 +963,12 @@ function mapOrganic(resp, sourceKey, fallbackType) {
 }
 
 function mapOpenDb(resp, sourceKey, sourceType, product, relevantCategory) {
-  if (!resp || resp.error) return { status: 'failed', error: (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed', entries: [] };
   if (product.category !== relevantCategory && product.seed_source_status !== 'barcode_found') {
     return { status: 'not_applicable', error: null, entries: [] };
+  }
+  if (!resp || resp.error) {
+    const rawErr = (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed';
+    return { status: 'failed', error: rawErr.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240), entries: [] };
   }
   const list = Array.isArray(resp.products) ? resp.products : [];
   const matched = list.filter(item => isOpenDbMatch(item, product));
@@ -2388,7 +2391,7 @@ const modelDet = addNode({
     modelName: 'models/gemini-3-flash-preview',
     options: {
       temperature: 0,
-      maxOutputTokens: 2800,
+      maxOutputTokens: 16384,
     },
   },
   notes: 'Temperature 0 for identity resolution, structured extraction, conflict checks, claim audits, and JSON auto-fix.',
@@ -2404,7 +2407,7 @@ const modelNarr = addNode({
     modelName: 'models/gemini-3-flash-preview',
     options: {
       temperature: 0.2,
-      maxOutputTokens: 2000,
+      maxOutputTokens: 8192,
     },
   },
   notes: 'Temperature 0.2 for plain-language summaries, Hindi/Gujarati translation, and grounded comparison narratives.',
