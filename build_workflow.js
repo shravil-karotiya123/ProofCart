@@ -145,7 +145,7 @@ addNode({
       '**Pipeline:** Input Validation -> Input Resolution (URL/Barcode/Text) -> 5-Source Parallel Collection + Firecrawl v2 Scrape -> Structured Extraction & Unit Normalization -> Category Gap, Numeric/Semantic Conflict & Freshness Detection -> Per-Claim Verification (Supported / Unsupported / Contradicted / Vague) -> Plain-Language Jargon & Translation -> Transparent Trust Score & Fair Comparison Matrix -> JSON Response.',
       '',
       '**Credentials to configure (attach in each node before activating):**',
-      '1. **Google Gemini** (`googlePalmApi`, or n8n Cloud Gateway credits) — on `Gemini Model (Deterministic)` & `Gemini Model (Narrative)` (`models/gemini-3-flash-preview`)',
+      '1. **Google Gemini** (`googlePalmApi`, or n8n Cloud Gateway credits) — on `Gemini Model (Deterministic)` & `Gemini Model (Narrative)` (`models/gemini-3.1-flash-lite`)',
       '2. **SerpAPI Key** (`httpQueryAuth`, Name=`api_key`, Value=your SerpAPI key) — on all 3 SerpAPI nodes',
       '3. **Firecrawl Bearer Auth** (`httpBearerAuth`, Token=your rotated Firecrawl API key) — on `Scrape Submitted URL` & `Scrape Canonical Page (Firecrawl)` (`https://api.firecrawl.dev/v2/scrape`)',
       '*(Open Food Facts & Open Beauty Facts are free APIs and require no credentials.)*',
@@ -1778,7 +1778,13 @@ const out = [];
 for (const p of products) {
   const claims = Array.isArray(p.fact_sheet?.claims) ? [...p.fact_sheet.claims] : [];
   claims.sort((a, b) => (CLAIM_PRIORITY[a.claim_type] ?? 9) - (CLAIM_PRIORITY[b.claim_type] ?? 9));
-  const selected = claims.slice(0, 10);
+  const selected = claims.slice(0, 10).map((c, idx) => ({
+    claim_index: idx,
+    claim_text: c.claim_text,
+    claim_type: c.claim_type || 'other',
+    claim_source_url: c.source_url || '',
+    claim_source_type: c.source_type || '',
+  }));
 
   if (selected.length === 0) {
     out.push({
@@ -1787,10 +1793,7 @@ for (const p of products) {
         product_index: p.product_index,
         canonical_name: p.canonical_name,
         category: p.category,
-        claim_text: '',
-        claim_type: 'other',
-        claim_source_url: '',
-        claim_source_type: '',
+        claims: [],
         evidence_context: '',
       },
     });
@@ -1807,21 +1810,16 @@ for (const p of products) {
     expiry_or_shelf_life: p.fact_sheet.expiry_or_shelf_life,
   }).slice(0, 6000) + '\\n\\nRaw Evidence:\\n' + String(p.evidence_text || '').slice(0, 6000);
 
-  for (const c of selected) {
-    out.push({
-      json: {
-        skip_verification: false,
-        product_index: p.product_index,
-        canonical_name: p.canonical_name,
-        category: p.category,
-        claim_text: c.claim_text,
-        claim_type: c.claim_type || 'other',
-        claim_source_url: c.source_url || '',
-        claim_source_type: c.source_type || '',
-        evidence_context: evidenceContext,
-      },
-    });
-  }
+  out.push({
+    json: {
+      skip_verification: false,
+      product_index: p.product_index,
+      canonical_name: p.canonical_name,
+      category: p.category,
+      claims: selected,
+      evidence_context: evidenceContext,
+    },
+  });
 }
 return out;`;
 
@@ -1835,7 +1833,7 @@ const expandClaims = addNode({
     language: 'javaScript',
     jsCode: expandClaimsCode,
   },
-  notes: 'Emits 1 item per claim (top 10 prioritized safety-first) so default per-item iteration verifies each claim. Emits sentinel if 0 claims.',
+  notes: 'Batches top 10 prioritized claims per product into 1 item so Verify Product Claims runs in a single fast LLM call per product.',
 });
 
 const hasClaims = addNode({
@@ -1863,29 +1861,39 @@ const hasClaims = addNode({
 const claimSchema = {
   type: 'object',
   properties: {
-    claim_text: { type: 'string' },
-    verdict: { type: 'string', enum: ['Supported', 'Unsupported', 'Contradicted', 'Vague'] },
-    severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low'] },
-    could_not_verify: { type: 'boolean' },
-    reasoning: { type: 'string' },
-    evidence_quotes: {
+    verified_claims: {
       type: 'array',
       items: {
         type: 'object',
         properties: {
-          source_url: { type: 'string' },
-          source_type: { type: 'string' },
-          quote: { type: 'string' },
+          claim_index: { type: 'integer' },
+          claim_text: { type: 'string' },
+          verdict: { type: 'string', enum: ['Supported', 'Unsupported', 'Contradicted', 'Vague'] },
+          severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low'] },
+          could_not_verify: { type: 'boolean' },
+          reasoning: { type: 'string' },
+          evidence_quotes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                source_url: { type: 'string' },
+                source_type: { type: 'string' },
+                quote: { type: 'string' },
+              },
+              required: ['source_url', 'source_type', 'quote'],
+            },
+          },
+          missing_evidence: {
+            type: 'array',
+            items: { type: 'string' },
+          },
         },
-        required: ['source_url', 'source_type', 'quote'],
+        required: ['claim_index', 'claim_text', 'verdict', 'severity', 'could_not_verify', 'reasoning', 'evidence_quotes', 'missing_evidence'],
       },
     },
-    missing_evidence: {
-      type: 'array',
-      items: { type: 'string' },
-    },
   },
-  required: ['claim_text', 'verdict', 'severity', 'could_not_verify', 'reasoning', 'evidence_quotes', 'missing_evidence'],
+  required: ['verified_claims'],
 };
 
 const claimParser = makeParser('Claim Verification Output Parser', [X_STEP * 22, Y_CENTER + 140], claimSchema);
@@ -1893,9 +1901,9 @@ const claimParser = makeParser('Claim Verification Output Parser', [X_STEP * 22,
 const verifyClaims = makeChain(
   'Verify Product Claims',
   [X_STEP * 22, Y_CENTER - 80],
-  'You are an evidence-based consumer protection auditor. Verify ONE product marketing claim strictly against the provided evidence. Classify verdict as EXACTLY one of: "Supported" (independent/spec/ingredient evidence directly confirms it), "Unsupported" (no sufficient evidence found — set could_not_verify=true and say "Could not verify" in reasoning instead of guessing), "Contradicted" (evidence directly refutes the claim), or "Vague" (unfalsifiable buzzword like "clinically inspired", "natural", "studio sound" without measurable proof or standard). Quote exact source_url evidence. Output raw JSON only, no markdown fences.',
-  `={{ "Product: " + $json.canonical_name + " (" + $json.category + ")\\nClaim to verify: \\"" + $json.claim_text + "\\"\\nClaim type: " + $json.claim_type + "\\nClaim source: " + $json.claim_source_type + " (" + $json.claim_source_url + ")\\n\\nEvidence Context:\\n" + $json.evidence_context }}`,
-  'Runs once per claim via n8n default per-item iteration (no redundant Loop Over Items node needed).'
+  'You are an evidence-based consumer protection auditor. Verify ALL listed product marketing claims strictly against the provided evidence in one batched JSON response. Return one entry in verified_claims for every claim_index provided. Classify each verdict as EXACTLY one of: "Supported" (independent/spec/ingredient evidence directly confirms it), "Unsupported" (no sufficient evidence found — set could_not_verify=true and say "Could not verify" in reasoning instead of guessing), "Contradicted" (evidence directly refutes the claim), or "Vague" (unfalsifiable buzzword like "clinically inspired", "natural", "studio sound" without measurable proof or standard). Quote exact source_url evidence concisely. Output raw JSON only, no markdown fences.',
+  `={{ "Product: " + $json.canonical_name + " (" + $json.category + ")\\nClaims to verify (return one object per claim_index):\\n" + JSON.stringify($json.claims) + "\\n\\nEvidence Context:\\n" + $json.evidence_context }}`,
+  'Batched single LLM call verifying all top 10 claims per product (~5-10x faster than per-claim sequential calls).'
 );
 
 const mergeVerifiedClaims = addNode({
@@ -1911,8 +1919,8 @@ const mergeVerifiedClaims = addNode({
 
 const aggregateScoreCode = `const products = $('Normalize Units & Check Gaps').all().map(i => i.json);
 const semanticList = $('Detect Semantic Conflicts').all().map(i => i.json);
-const expandedClaims = $('Expand Claims for Verification').all().map(i => i.json);
-const realClaims = expandedClaims.filter(c => !c.skip_verification);
+const expandedProducts = $('Expand Claims for Verification').all().map(i => i.json);
+const productsWithClaims = expandedProducts.filter(p => !p.skip_verification);
 
 let verifiedOutputs = [];
 try {
@@ -1922,22 +1930,30 @@ try {
 }
 
 const claimsByProduct = new Map();
-realClaims.forEach((claimMeta, idx) => {
-  const v = verifiedOutputs[idx]?.output ?? verifiedOutputs[idx] ?? {};
-  const verdict = ['Supported', 'Unsupported', 'Contradicted', 'Vague'].includes(v.verdict) ? v.verdict : 'Unsupported';
-  const entry = {
-    claim_text: claimMeta.claim_text,
-    claim_type: claimMeta.claim_type,
-    claim_source_url: claimMeta.claim_source_url,
-    verdict,
-    severity: ['critical', 'high', 'medium', 'low'].includes(v.severity) ? v.severity : (verdict === 'Contradicted' ? 'high' : 'medium'),
-    could_not_verify: Boolean(v.could_not_verify || verdict === 'Unsupported'),
-    reasoning: String(v.reasoning || 'Could not verify this claim from the collected sources.'),
-    evidence_quotes: Array.isArray(v.evidence_quotes) ? v.evidence_quotes : [],
-    missing_evidence: Array.isArray(v.missing_evidence) ? v.missing_evidence : [],
-  };
-  if (!claimsByProduct.has(claimMeta.product_index)) claimsByProduct.set(claimMeta.product_index, []);
-  claimsByProduct.get(claimMeta.product_index).push(entry);
+productsWithClaims.forEach((prodBatch, batchIdx) => {
+  const rawOut = verifiedOutputs[batchIdx]?.output ?? verifiedOutputs[batchIdx] ?? {};
+  const returnedList = Array.isArray(rawOut.verified_claims) ? rawOut.verified_claims : [];
+  const returnedByIdx = new Map();
+  for (const r of returnedList) {
+    if (typeof r?.claim_index === 'number') returnedByIdx.set(r.claim_index, r);
+  }
+
+  const entries = (prodBatch.claims || []).map((claimMeta, cIdx) => {
+    const v = returnedByIdx.get(claimMeta.claim_index) || returnedList[cIdx] || {};
+    const verdict = ['Supported', 'Unsupported', 'Contradicted', 'Vague'].includes(v.verdict) ? v.verdict : 'Unsupported';
+    return {
+      claim_text: claimMeta.claim_text,
+      claim_type: claimMeta.claim_type,
+      claim_source_url: claimMeta.claim_source_url,
+      verdict,
+      severity: ['critical', 'high', 'medium', 'low'].includes(v.severity) ? v.severity : (verdict === 'Contradicted' ? 'high' : 'medium'),
+      could_not_verify: Boolean(v.could_not_verify || verdict === 'Unsupported' || !v.reasoning),
+      reasoning: String(v.reasoning || 'Could not verify this claim from the collected sources.'),
+      evidence_quotes: Array.isArray(v.evidence_quotes) ? v.evidence_quotes : [],
+      missing_evidence: Array.isArray(v.missing_evidence) ? v.missing_evidence : [],
+    };
+  });
+  claimsByProduct.set(prodBatch.product_index, entries);
 });
 
 const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -2388,7 +2404,7 @@ const modelDet = addNode({
   position: [X_STEP * 15, Y_CENTER + 480],
   credentials: GEMINI_CRED,
   parameters: {
-    modelName: 'models/gemini-3-flash-preview',
+    modelName: 'models/gemini-3.1-flash-lite',
     options: {
       temperature: 0,
       maxOutputTokens: 16384,
@@ -2404,7 +2420,7 @@ const modelNarr = addNode({
   position: [X_STEP * 26, Y_CENTER + 480],
   credentials: GEMINI_CRED,
   parameters: {
-    modelName: 'models/gemini-3-flash-preview',
+    modelName: 'models/gemini-3.1-flash-lite',
     options: {
       temperature: 0.2,
       maxOutputTokens: 8192,

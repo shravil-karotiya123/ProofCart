@@ -4,11 +4,11 @@ n8n orchestration pipeline for consumer protection against misleading, conflicti
 
 ## Pipeline Stages (47 nodes)
 1. **Input & Validation** — `POST /check-product` accepts a single product (`product`, `url`, or `barcode`) or `products` (1–3 items for comparison), plus optional `category` (`auto` | `electronics` | `cosmetics` | `packaged_food`) and `language` (`en` | `hi` | `gu`).
-2. **Input Resolution** — Routes URLs (Firecrawl v2 scrape), barcodes (Open Food Facts v2 API), and text into Gemini (`models/gemini-3-flash-preview`) to normalize brand, model, variant, category, and search queries.
+2. **Input Resolution** — Routes URLs (Firecrawl v2 scrape), barcodes (Open Food Facts v2 API), and text into Gemini (`models/gemini-3.1-flash-lite`) to normalize brand, model, variant, category, and search queries.
 3. **Multi-Source Collection** — Parallel HTTP branches for Marketplace Search (SerpAPI `gl=in`), Open Food Facts, Open Beauty Facts, Manufacturer/Regulatory Search (SerpAPI), and Community Reviews (SerpAPI), plus canonical page scraping via Firecrawl v2 (`https://api.firecrawl.dev/v2/scrape`).
 4. **Structured Extraction & Normalization** — Strict JSON Schema extraction with `autoFix: true` and per-field `source_url` tagging; unit normalization (`mAh`, `ml`, `g`, `GB`, `hours`, `minutes`, `INR`).
 5. **Gap, Conflict & Freshness Detection** — Category checklists, safety watchlist checks, numeric conflict detection (>5% spread across sources), price variance (>15%), semantic contradiction detection via Gemini, and outdated-listing flags.
-6. **Per-Claim Verification** — Audits top 10 prioritized claims against retrieved evidence as `Supported` / `Unsupported` / `Contradicted` / `Vague`, labeling gaps explicitly as `"could not verify"`.
+6. **Batched Claim Verification** — Audits up to 10 prioritized claims per product in a single batched LLM call as `Supported` / `Unsupported` / `Contradicted` / `Vague`, labeling gaps explicitly as `"could not verify"`.
 7. **Plain-Language Layer** — Explains jargon in 1–2 lines and summarizes safety/consumer impact in English, Hindi (`hi`), or Gujarati (`gu`).
 8. **Fair Comparison & Transparent Scoring** — Builds an evidence-only comparison matrix for 2–3 products using:
    `clamp(0, 100, round(0.35*completeness + 0.30*claim_support + 0.20*source_agreement + 0.15*freshness - safety_penalty))`

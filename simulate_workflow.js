@@ -195,7 +195,7 @@ assert(expClaims[0].json.skip_verification === false && expClaims[1].json.skip_v
 state['Expand Claims for Verification'] = expClaims;
 
 state['Verify Product Claims'] = [
-  { json: { output: { claim_text: '42H Nonstop Playback', verdict: 'Contradicted', severity: 'high', could_not_verify: false, reasoning: 'Manufacturer states 30 hours.', evidence_quotes: [{ source_url: 'https://www.boat-lifestyle.com/x', source_type: 'manufacturer', quote: '30H' }], missing_evidence: [] } } },
+  { json: { output: { verified_claims: [{ claim_index: 0, claim_text: '42H Nonstop Playback', verdict: 'Contradicted', severity: 'high', could_not_verify: false, reasoning: 'Manufacturer states 30 hours.', evidence_quotes: [{ source_url: 'https://www.boat-lifestyle.com/x', source_type: 'manufacturer', quote: '30H' }], missing_evidence: [] }] } } },
 ];
 const agg = runCode('Aggregate Flags & Score', [], state);
 assert(agg[0].json.claim_counts.contradicted === 1, 'Should record 1 contradicted claim');
