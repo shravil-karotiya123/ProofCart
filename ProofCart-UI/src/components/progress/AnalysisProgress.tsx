@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { AlertCircle, Check, Loader2, RotateCcw } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button, EDITORIAL_EASE } from '@/components/ui/Primitives';
@@ -31,7 +32,33 @@ export function AnalysisProgress({
 }: AnalysisProgressProps) {
   const copy = UI_COPY[language];
   const stageLabels = copy.stages;
-  const activeStageLabel = stageLabels[Math.min(currentStageIndex, stageLabels.length - 1)];
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (errorMessage || !indeterminate) {
+      setElapsedSec(0);
+      return;
+    }
+    const start = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - start) / 1000));
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [errorMessage, indeterminate, draft.value]);
+
+  const estimatedStage = indeterminate
+    ? elapsedSec < 2
+      ? 0
+      : elapsedSec < 6
+        ? 1
+        : elapsedSec < 9
+          ? 2
+          : elapsedSec < 12
+            ? 3
+            : 4
+    : currentStageIndex;
+  const effectiveStage = Math.min(estimatedStage, stageLabels.length - 1);
+  const activeStageLabel = stageLabels[effectiveStage];
 
   return (
     <section
@@ -59,7 +86,7 @@ export function AnalysisProgress({
           {errorMessage
             ? 'Your entered product details are preserved below so you can retry immediately.'
             : indeterminate
-              ? 'Waiting for the live n8n pipeline response. Progress updates when sources return.'
+              ? `Running live n8n pipeline · ${elapsedSec}s elapsed (typical run: 13–22s)`
               : `Step ${currentStageIndex + 1} of 5: ${activeStageLabel}`}
         </p>
 
@@ -68,9 +95,9 @@ export function AnalysisProgress({
           <div className="mt-6 h-[6px] w-full rounded-full bg-slate-200 overflow-hidden relative" aria-hidden="true">
             {indeterminate ? (
               <motion.div
-                className="absolute inset-y-0 w-1/3 bg-primary"
-                animate={{ x: ['-100%', '300%'] }}
-                transition={{ duration: 1.4, ease: 'easeInOut', repeat: Infinity }}
+                className="h-full bg-primary"
+                animate={{ width: `${Math.min(92, Math.max(12, ((effectiveStage + 1) / 5) * 88))}%` }}
+                transition={{ duration: 0.45, ease: EDITORIAL_EASE }}
               />
             ) : (
               <motion.div
@@ -86,8 +113,8 @@ export function AnalysisProgress({
         {/* Ordered 5-step checklist */}
         <ol className="mt-8 flex flex-col divide-y divide-border border-t border-b border-border">
           {stageLabels.map((label, idx) => {
-            const isDone = !errorMessage && !indeterminate && idx < currentStageIndex;
-            const isActive = !errorMessage && (indeterminate ? idx === 0 : idx === currentStageIndex);
+            const isDone = !errorMessage && idx < effectiveStage;
+            const isActive = !errorMessage && idx === effectiveStage;
             return (
               <li key={label} className="flex items-center justify-between gap-4 py-3.5">
                 <div className="flex items-center gap-3.5">
@@ -120,7 +147,7 @@ export function AnalysisProgress({
                   </span>
                 </div>
                 <span className="text-[12px] text-muted">
-                  {isDone ? 'Done' : isActive ? (indeterminate ? 'Running' : 'In progress') : 'Pending'}
+                  {isDone ? 'Done' : isActive ? (indeterminate ? 'Running…' : 'In progress') : 'Pending'}
                 </span>
               </li>
             );

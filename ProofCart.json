@@ -232,7 +232,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ { url: $json.clean_input, formats: [\"markdown\"], onlyMainContent: true } }}",
         "options": {
-          "timeout": 15000
+          "timeout": 8000
         }
       },
       "id": "0ccc8a76-ec7a-44c8-ba04-5b839b2e2412",
@@ -392,7 +392,7 @@
           ]
         },
         "options": {
-          "timeout": 12000
+          "timeout": 8000
         }
       },
       "id": "04d10973-d1eb-487a-ae9a-68ebf8982373",
@@ -443,7 +443,7 @@
           ]
         },
         "options": {
-          "timeout": 12000
+          "timeout": 6000
         }
       },
       "id": "061c9df0-fe5a-4857-be8e-0c7368119c44",
@@ -488,7 +488,7 @@
           ]
         },
         "options": {
-          "timeout": 12000
+          "timeout": 6000
         }
       },
       "id": "9a231c5a-d242-4c17-be8e-76327cddb38b",
@@ -535,7 +535,7 @@
           ]
         },
         "options": {
-          "timeout": 12000
+          "timeout": 8000
         }
       },
       "id": "67239b20-8064-44c5-9d46-9c45d0d39c16",
@@ -588,7 +588,7 @@
           ]
         },
         "options": {
-          "timeout": 12000
+          "timeout": 8000
         }
       },
       "id": "9fffc0f9-fa41-4b5a-9549-bb089c28a182",
@@ -612,7 +612,7 @@
     },
     {
       "parameters": {
-        "numberInputs": 5
+        "numberInputs": 7
       },
       "id": "115cd055-afa9-4df3-a1a3-9d66834a6a47",
       "name": "Merge Collected Sources",
@@ -625,7 +625,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const products = $('Normalize Resolved Product').all().map(i => i.json);\nconst scrapedAt = new Date().toISOString();\n\nfunction safeAll(nodeName) {\n  try {\n    return $(nodeName).all().map(i => i.json);\n  } catch (e) {\n    return [];\n  }\n}\n\nconst marketRes = safeAll('Fetch Marketplace Search (SerpAPI)');\nconst offRes = safeAll('Fetch Open Food Facts');\nconst obfRes = safeAll('Fetch Open Beauty Facts');\nconst mfgRes = safeAll('Fetch Manufacturer & Reg Search (SerpAPI)');\nconst revRes = safeAll('Fetch Community Reviews (SerpAPI)');\n\nfunction tokenize(text) {\n  return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2);\n}\n\nfunction isOpenDbMatch(candidate, product) {\n  const cTokens = new Set(tokenize((candidate.brands || '') + ' ' + (candidate.product_name || '')));\n  const pTokens = tokenize(product.brand + ' ' + product.model + ' ' + product.canonical_name);\n  if (pTokens.length === 0) return false;\n  let hits = 0;\n  for (const t of new Set(pTokens)) {\n    if (cTokens.has(t)) hits += 1;\n  }\n  return hits >= Math.min(2, pTokens.length);\n}\n\nfunction pickHost(rawUrl) {\n  try { return new URL(rawUrl).hostname.replace(/^www\\./i, '').toLowerCase(); }\n  catch (e) { return ''; }\n}\n\nfunction classifySerpSource(rawUrl, fallbackType) {\n  const h = pickHost(rawUrl);\n  if (/amazon\\.|flipkart\\.|nykaa\\.|myntra\\.|meesho\\.|bigbasket\\.|blinkit\\.|croma\\.|reliancedigital\\./.test(h)) return 'marketplace';\n  if (/gsmarena\\.|rtings\\.|wirecutter\\.|gadgets360\\.|91mobiles\\./.test(h)) return 'review_site';\n  if (/reddit\\.|youtube\\.|youtu\\.be/.test(h)) return 'community_review';\n  if (/bis\\.gov\\.in|fssai\\.gov\\.in|cdsco\\.gov\\.in|cosmeticinfo|ewg\\.org/.test(h)) return 'regulatory';\n  return fallbackType;\n}\n\nfunction mapOrganic(resp, sourceKey, fallbackType) {\n  if (!resp || resp.error) return { status: 'failed', error: (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed', entries: [] };\n  const organic = Array.isArray(resp.organic_results) ? resp.organic_results : [];\n  if (organic.length === 0) return { status: 'no_match', error: null, entries: [] };\n  const entries = organic.slice(0, 6).map(r => ({\n    source_key: sourceKey,\n    source_type: classifySerpSource(r.link, fallbackType),\n    title: r.title || '',\n    url: r.link || '',\n    snippet: r.snippet || '',\n    date: r.date || '',\n    price_hint: r.rich_snippet?.top?.detected_extensions?.price || '',\n    scraped_at: scrapedAt,\n  }));\n  return { status: 'ok', error: null, entries };\n}\n\nfunction mapOpenDb(resp, sourceKey, sourceType, product, relevantCategory) {\n  if (product.category !== relevantCategory && product.seed_source_status !== 'barcode_found') {\n    return { status: 'not_applicable', error: null, entries: [] };\n  }\n  if (!resp || resp.error) {\n    const rawErr = (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed';\n    return { status: 'failed', error: rawErr.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240), entries: [] };\n  }\n  const list = Array.isArray(resp.products) ? resp.products : [];\n  const matched = list.filter(item => isOpenDbMatch(item, product));\n  if (matched.length === 0) return { status: 'no_match', error: null, entries: [] };\n  const entries = matched.slice(0, 2).map(p => ({\n    source_key: sourceKey,\n    source_type: sourceType,\n    title: [p.brands, p.product_name].filter(Boolean).join(' - '),\n    url: p.url || '',\n    snippet: [\n      p.quantity ? 'Quantity: ' + p.quantity : '',\n      p.ingredients_text ? 'Ingredients: ' + p.ingredients_text.slice(0, 1200) : '',\n      Array.isArray(p.allergens_tags) && p.allergens_tags.length ? 'Allergens: ' + p.allergens_tags.join(', ') : '',\n      p.labels ? 'Labels/Certs: ' + p.labels : '',\n      p.nutriments && Object.keys(p.nutriments).length ? 'Nutriments: ' + JSON.stringify(p.nutriments).slice(0, 600) : '',\n      p.nutrition_grades ? 'Nutri-Score: ' + p.nutrition_grades : '',\n    ].filter(Boolean).join(' | '),\n    date: p.last_modified_t ? new Date(p.last_modified_t * 1000).toISOString() : '',\n    scraped_at: scrapedAt,\n  }));\n  return { status: 'ok', error: null, entries };\n}\n\nreturn products.map((product, idx) => {\n  const sources = [];\n  const sourceHealth = {};\n\n  if (product.seed_markdown) {\n    sources.push({\n      source_key: 'submitted_url',\n      source_type: classifySerpSource(product.seed_url, 'manufacturer'),\n      title: 'Submitted Product URL',\n      url: product.seed_url,\n      snippet: product.seed_markdown.slice(0, 5000),\n      date: '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.submitted_url = { status: 'ok', count: 1 };\n  }\n\n  if (product.barcode_product) {\n    const bp = product.barcode_product;\n    sources.push({\n      source_key: 'barcode_open_food_facts',\n      source_type: 'open_food_facts',\n      title: [bp.brands, bp.product_name].filter(Boolean).join(' - '),\n      url: bp.url,\n      snippet: [\n        bp.quantity ? 'Quantity: ' + bp.quantity : '',\n        bp.ingredients_text ? 'Ingredients: ' + bp.ingredients_text.slice(0, 1200) : '',\n        bp.allergens_tags?.length ? 'Allergens: ' + bp.allergens_tags.join(', ') : '',\n        bp.labels ? 'Labels: ' + bp.labels : '',\n        bp.nutriments && Object.keys(bp.nutriments).length ? 'Nutriments: ' + JSON.stringify(bp.nutriments).slice(0, 600) : '',\n      ].filter(Boolean).join(' | '),\n      date: bp.last_modified_t ? new Date(bp.last_modified_t * 1000).toISOString() : '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.barcode_open_food_facts = { status: 'ok', count: 1 };\n  }\n\n  const mkt = mapOrganic(marketRes[idx], 'serpapi_marketplace', 'marketplace');\n  sourceHealth.serpapi_marketplace = { status: mkt.status, count: mkt.entries.length, error: mkt.error };\n  sources.push(...mkt.entries);\n\n  const off = mapOpenDb(offRes[idx], 'open_food_facts', 'open_food_facts', product, 'packaged_food');\n  sourceHealth.open_food_facts = { status: off.status, count: off.entries.length, error: off.error };\n  sources.push(...off.entries);\n\n  const obf = mapOpenDb(obfRes[idx], 'open_beauty_facts', 'open_beauty_facts', product, 'cosmetics');\n  sourceHealth.open_beauty_facts = { status: obf.status, count: obf.entries.length, error: obf.error };\n  sources.push(...obf.entries);\n\n  const mfg = mapOrganic(mfgRes[idx], 'serpapi_manufacturer_reg', 'manufacturer');\n  sourceHealth.serpapi_manufacturer_reg = { status: mfg.status, count: mfg.entries.length, error: mfg.error };\n  sources.push(...mfg.entries);\n\n  const rev = mapOrganic(revRes[idx], 'serpapi_reviews', 'review_site');\n  sourceHealth.serpapi_reviews = { status: rev.status, count: rev.entries.length, error: rev.error };\n  sources.push(...rev.entries);\n\n  const brandToken = tokenize(product.brand)[0] || '';\n  let canonicalUrl = '';\n  if (!product.seed_markdown) {\n    const mfgHit = mfg.entries.find(e => e.url && brandToken && pickHost(e.url).includes(brandToken));\n    const anyMfg = mfg.entries.find(e => e.url && !/youtube\\.|reddit\\./.test(pickHost(e.url)));\n    const anyMkt = mkt.entries.find(e => e.url && /amazon\\.|flipkart\\.|nykaa\\./.test(pickHost(e.url)));\n    canonicalUrl = (mfgHit || anyMfg || anyMkt)?.url || '';\n  }\n\n  return {\n    json: {\n      ...product,\n      date_scraped: scrapedAt,\n      sources,\n      source_health: sourceHealth,\n      successful_source_count: Object.values(sourceHealth).filter(s => s.status === 'ok').length,\n      canonical_page_url: canonicalUrl,\n    },\n  };\n});"
+        "jsCode": "const products = $('Normalize Resolved Product').all().map(i => i.json);\nconst scrapedAt = new Date().toISOString();\n\nfunction safeAll(nodeName) {\n  try {\n    return $(nodeName).all().map(i => i.json);\n  } catch (e) {\n    return [];\n  }\n}\n\nconst marketRes = safeAll('Fetch Marketplace Search (SerpAPI)');\nconst offRes = safeAll('Fetch Open Food Facts');\nconst obfRes = safeAll('Fetch Open Beauty Facts');\nconst mfgRes = safeAll('Fetch Manufacturer & Reg Search (SerpAPI)');\nconst revRes = safeAll('Fetch Community Reviews (SerpAPI)');\nlet offCursor = 0;\nlet obfCursor = 0;\n\nfunction tokenize(text) {\n  return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2);\n}\n\nfunction isOpenDbMatch(candidate, product) {\n  const cTokens = new Set(tokenize((candidate.brands || '') + ' ' + (candidate.product_name || '')));\n  const pTokens = tokenize(product.brand + ' ' + product.model + ' ' + product.canonical_name);\n  if (pTokens.length === 0) return false;\n  let hits = 0;\n  for (const t of new Set(pTokens)) {\n    if (cTokens.has(t)) hits += 1;\n  }\n  return hits >= Math.min(2, pTokens.length);\n}\n\nfunction pickHost(rawUrl) {\n  try { return new URL(rawUrl).hostname.replace(/^www\\./i, '').toLowerCase(); }\n  catch (e) { return ''; }\n}\n\nfunction classifySerpSource(rawUrl, fallbackType) {\n  const h = pickHost(rawUrl);\n  if (/amazon\\.|flipkart\\.|nykaa\\.|myntra\\.|meesho\\.|bigbasket\\.|blinkit\\.|croma\\.|reliancedigital\\./.test(h)) return 'marketplace';\n  if (/gsmarena\\.|rtings\\.|wirecutter\\.|gadgets360\\.|91mobiles\\./.test(h)) return 'review_site';\n  if (/reddit\\.|youtube\\.|youtu\\.be/.test(h)) return 'community_review';\n  if (/bis\\.gov\\.in|fssai\\.gov\\.in|cdsco\\.gov\\.in|cosmeticinfo|ewg\\.org/.test(h)) return 'regulatory';\n  return fallbackType;\n}\n\nfunction mapOrganic(resp, sourceKey, fallbackType) {\n  if (!resp || resp.error) return { status: 'failed', error: (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed', entries: [] };\n  const organic = Array.isArray(resp.organic_results) ? resp.organic_results : [];\n  if (organic.length === 0) return { status: 'no_match', error: null, entries: [] };\n  const entries = organic.slice(0, 6).map(r => ({\n    source_key: sourceKey,\n    source_type: classifySerpSource(r.link, fallbackType),\n    title: r.title || '',\n    url: r.link || '',\n    snippet: r.snippet || '',\n    date: r.date || '',\n    price_hint: r.rich_snippet?.top?.detected_extensions?.price || '',\n    scraped_at: scrapedAt,\n  }));\n  return { status: 'ok', error: null, entries };\n}\n\nfunction mapOpenDb(resp, sourceKey, sourceType, product, relevantCategory) {\n  if (product.category !== relevantCategory && product.seed_source_status !== 'barcode_found') {\n    return { status: 'not_applicable', error: null, entries: [] };\n  }\n  if (!resp || resp.error) {\n    const rawErr = (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed';\n    return { status: 'failed', error: rawErr.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240), entries: [] };\n  }\n  const list = Array.isArray(resp.products) ? resp.products : [];\n  const matched = list.filter(item => isOpenDbMatch(item, product));\n  if (matched.length === 0) return { status: 'no_match', error: null, entries: [] };\n  const entries = matched.slice(0, 2).map(p => ({\n    source_key: sourceKey,\n    source_type: sourceType,\n    title: [p.brands, p.product_name].filter(Boolean).join(' - '),\n    url: p.url || '',\n    snippet: [\n      p.quantity ? 'Quantity: ' + p.quantity : '',\n      p.ingredients_text ? 'Ingredients: ' + p.ingredients_text.slice(0, 1200) : '',\n      Array.isArray(p.allergens_tags) && p.allergens_tags.length ? 'Allergens: ' + p.allergens_tags.join(', ') : '',\n      p.labels ? 'Labels/Certs: ' + p.labels : '',\n      p.nutriments && Object.keys(p.nutriments).length ? 'Nutriments: ' + JSON.stringify(p.nutriments).slice(0, 600) : '',\n      p.nutrition_grades ? 'Nutri-Score: ' + p.nutrition_grades : '',\n    ].filter(Boolean).join(' | '),\n    date: p.last_modified_t ? new Date(p.last_modified_t * 1000).toISOString() : '',\n    scraped_at: scrapedAt,\n  }));\n  return { status: 'ok', error: null, entries };\n}\n\nreturn products.map((product, idx) => {\n  const sources = [];\n  const sourceHealth = {};\n\n  if (product.seed_markdown) {\n    sources.push({\n      source_key: 'submitted_url',\n      source_type: classifySerpSource(product.seed_url, 'manufacturer'),\n      title: 'Submitted Product URL',\n      url: product.seed_url,\n      snippet: product.seed_markdown.slice(0, 5000),\n      date: '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.submitted_url = { status: 'ok', count: 1 };\n  }\n\n  if (product.barcode_product) {\n    const bp = product.barcode_product;\n    sources.push({\n      source_key: 'barcode_open_food_facts',\n      source_type: 'open_food_facts',\n      title: [bp.brands, bp.product_name].filter(Boolean).join(' - '),\n      url: bp.url,\n      snippet: [\n        bp.quantity ? 'Quantity: ' + bp.quantity : '',\n        bp.ingredients_text ? 'Ingredients: ' + bp.ingredients_text.slice(0, 1200) : '',\n        bp.allergens_tags?.length ? 'Allergens: ' + bp.allergens_tags.join(', ') : '',\n        bp.labels ? 'Labels: ' + bp.labels : '',\n        bp.nutriments && Object.keys(bp.nutriments).length ? 'Nutriments: ' + JSON.stringify(bp.nutriments).slice(0, 600) : '',\n      ].filter(Boolean).join(' | '),\n      date: bp.last_modified_t ? new Date(bp.last_modified_t * 1000).toISOString() : '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.barcode_open_food_facts = { status: 'ok', count: 1 };\n  }\n\n  const mkt = mapOrganic(marketRes[idx], 'serpapi_marketplace', 'marketplace');\n  sourceHealth.serpapi_marketplace = { status: mkt.status, count: mkt.entries.length, error: mkt.error };\n  sources.push(...mkt.entries);\n\n  const offInput = (product.category === 'packaged_food' || product.seed_source_status === 'barcode_found')\n    ? offRes[offCursor++]\n    : null;\n  const off = mapOpenDb(offInput, 'open_food_facts', 'open_food_facts', product, 'packaged_food');\n  sourceHealth.open_food_facts = { status: off.status, count: off.entries.length, error: off.error };\n  sources.push(...off.entries);\n\n  const obfInput = product.category === 'cosmetics'\n    ? obfRes[obfCursor++]\n    : null;\n  const obf = mapOpenDb(obfInput, 'open_beauty_facts', 'open_beauty_facts', product, 'cosmetics');\n  sourceHealth.open_beauty_facts = { status: obf.status, count: obf.entries.length, error: obf.error };\n  sources.push(...obf.entries);\n\n  const mfg = mapOrganic(mfgRes[idx], 'serpapi_manufacturer_reg', 'manufacturer');\n  sourceHealth.serpapi_manufacturer_reg = { status: mfg.status, count: mfg.entries.length, error: mfg.error };\n  sources.push(...mfg.entries);\n\n  const rev = mapOrganic(revRes[idx], 'serpapi_reviews', 'review_site');\n  sourceHealth.serpapi_reviews = { status: rev.status, count: rev.entries.length, error: rev.error };\n  sources.push(...rev.entries);\n\n  const brandToken = tokenize(product.brand)[0] || '';\n  let canonicalUrl = '';\n  if (!product.seed_markdown) {\n    const mfgHit = mfg.entries.find(e => e.url && brandToken && pickHost(e.url).includes(brandToken));\n    const anyMfg = mfg.entries.find(e => e.url && !/youtube\\.|reddit\\./.test(pickHost(e.url)));\n    const anyMkt = mkt.entries.find(e => e.url && /amazon\\.|flipkart\\.|nykaa\\./.test(pickHost(e.url)));\n    canonicalUrl = (mfgHit || anyMfg || anyMkt)?.url || '';\n  }\n\n  return {\n    json: {\n      ...product,\n      date_scraped: scrapedAt,\n      sources,\n      source_health: sourceHealth,\n      successful_source_count: Object.values(sourceHealth).filter(s => s.status === 'ok').length,\n      canonical_page_url: canonicalUrl,\n    },\n  };\n});"
       },
       "id": "6278ab58-7961-4a07-b184-b6f10be72903",
       "name": "Build Source Bundle",
@@ -683,7 +683,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ { url: $json.canonical_page_url, formats: [\"markdown\"], onlyMainContent: true } }}",
         "options": {
-          "timeout": 15000
+          "timeout": 5000
         }
       },
       "id": "3d019a16-e67c-4683-b3f6-3c8c950b2b36",
@@ -694,7 +694,7 @@
         2992,
         64
       ],
-      "retryOnFail": true,
+      "retryOnFail": false,
       "maxTries": 2,
       "waitBetweenTries": 2000,
       "onError": "continueRegularOutput",
@@ -1250,6 +1250,89 @@
       ],
       "onError": "continueErrorOutput",
       "notes": "Executes deterministic ProofCart audits (Conflict Alerts, Evidence Compare, Claim Verifier, Source Fact Sheet) inside n8n on website static data without consuming SerpAPI/Firecrawl quota."
+    },
+    {
+      "id": "74ec1cf5-b6a4-4339-8821-735664e3b38d",
+      "name": "Is Food Category?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        -20
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "or",
+          "conditions": [
+            {
+              "id": "off-cat-food",
+              "leftValue": "={{ $json.category }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "packaged_food"
+            },
+            {
+              "id": "off-barcode-found",
+              "leftValue": "={{ $json.seed_source_status }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "barcode_found"
+            }
+          ],
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          }
+        },
+        "options": {
+          "ignoreCase": true,
+          "looseTypeValidation": false
+        }
+      },
+      "notes": "Skips slow Open Food Facts HTTP call on non-food searches (saves 1-3s per product)."
+    },
+    {
+      "id": "b1932271-8cb5-4d72-8ebd-499d05e62217",
+      "name": "Is Cosmetics Category?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "obf-cat-cosmetics",
+              "leftValue": "={{ $json.category }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "cosmetics"
+            }
+          ],
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          }
+        },
+        "options": {
+          "ignoreCase": true,
+          "looseTypeValidation": false
+        }
+      },
+      "notes": "Skips slow Open Beauty Facts HTTP call on non-cosmetics searches (saves 1-3s per product)."
     }
   ],
   "connections": {
@@ -1407,22 +1490,22 @@
             "index": 0
           },
           {
-            "node": "Fetch Open Food Facts",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Fetch Open Beauty Facts",
-            "type": "main",
-            "index": 0
-          },
-          {
             "node": "Fetch Manufacturer & Reg Search (SerpAPI)",
             "type": "main",
             "index": 0
           },
           {
             "node": "Fetch Community Reviews (SerpAPI)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Food Category?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Cosmetics Category?",
             "type": "main",
             "index": 0
           }
@@ -1919,6 +2002,42 @@
             "node": "Respond 5xx Pipeline Error",
             "type": "main",
             "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Food Category?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Open Food Facts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Collected Sources",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Is Cosmetics Category?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Open Beauty Facts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Collected Sources",
+            "type": "main",
+            "index": 6
           }
         ]
       ]

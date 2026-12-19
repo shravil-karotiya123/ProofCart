@@ -1028,7 +1028,7 @@ const scrapeSubmittedUrl = addNode({
     specifyBody: 'json',
     jsonBody: '={{ { url: $json.clean_input, formats: ["markdown"], onlyMainContent: true } }}',
     options: {
-      timeout: 15000,
+      timeout: 8000,
     },
   },
   onError: 'continueRegularOutput',
@@ -1261,12 +1261,49 @@ const fetchMarketplace = addNode({
         { name: 'hl', value: 'en' },
       ],
     },
-    options: { timeout: 12000 },
+    options: { timeout: 8000 },
   },
   onError: 'continueRegularOutput',
   retryOnFail: true,
   maxTries: 2,
   waitBetweenTries: 2000,
+});
+
+const isFoodCategory = addNode({
+  name: 'Is Food Category?',
+  type: 'n8n-nodes-base.if',
+  typeVersion: 2,
+  position: [X_STEP * 9 + 120, Y_CENTER - 160],
+  parameters: {
+    conditions: {
+      options: { caseSensitive: false, leftValue: '', typeValidation: 'strict', version: 1 },
+      conditions: [
+        { id: uuid(), leftValue: '={{ $json.category }}', rightValue: 'packaged_food', operator: { type: 'string', operation: 'equals' } },
+        { id: uuid(), leftValue: '={{ $json.seed_source_status }}', rightValue: 'barcode_found', operator: { type: 'string', operation: 'equals' } },
+      ],
+      combinator: 'or',
+    },
+    options: { ignoreCase: true, looseTypeValidation: false },
+  },
+  notes: 'Skips slow Open Food Facts HTTP call on non-food searches (saves 1-3s per product).',
+});
+
+const isCosmeticsCategory = addNode({
+  name: 'Is Cosmetics Category?',
+  type: 'n8n-nodes-base.if',
+  typeVersion: 2,
+  position: [X_STEP * 9 + 120, Y_CENTER],
+  parameters: {
+    conditions: {
+      options: { caseSensitive: false, leftValue: '', typeValidation: 'strict', version: 1 },
+      conditions: [
+        { id: uuid(), leftValue: '={{ $json.category }}', rightValue: 'cosmetics', operator: { type: 'string', operation: 'equals' } },
+      ],
+      combinator: 'and',
+    },
+    options: { ignoreCase: true, looseTypeValidation: false },
+  },
+  notes: 'Skips slow Open Beauty Facts HTTP call on non-cosmetics searches (saves 1-3s per product).',
 });
 
 const fetchOFF = addNode({
@@ -1289,7 +1326,7 @@ const fetchOFF = addNode({
         { name: 'page_size', value: '3' },
       ],
     },
-    options: { timeout: 12000 },
+    options: { timeout: 6000 },
   },
   onError: 'continueRegularOutput',
   retryOnFail: true,
@@ -1317,7 +1354,7 @@ const fetchOBF = addNode({
         { name: 'page_size', value: '3' },
       ],
     },
-    options: { timeout: 12000 },
+    options: { timeout: 6000 },
   },
   onError: 'continueRegularOutput',
   retryOnFail: true,
@@ -1347,7 +1384,7 @@ const fetchManufacturer = addNode({
         { name: 'hl', value: 'en' },
       ],
     },
-    options: { timeout: 12000 },
+    options: { timeout: 8000 },
   },
   onError: 'continueRegularOutput',
   retryOnFail: true,
@@ -1377,7 +1414,7 @@ const fetchReviews = addNode({
         { name: 'hl', value: 'en' },
       ],
     },
-    options: { timeout: 12000 },
+    options: { timeout: 8000 },
   },
   onError: 'continueRegularOutput',
   retryOnFail: true,
@@ -1392,7 +1429,7 @@ const mergeSources = addNode({
   position: [X_STEP * 11, Y_CENTER],
   parameters: {
     mode: 'append',
-    numberInputs: 5,
+    numberInputs: 7,
   },
 });
 
@@ -1412,6 +1449,8 @@ const offRes = safeAll('Fetch Open Food Facts');
 const obfRes = safeAll('Fetch Open Beauty Facts');
 const mfgRes = safeAll('Fetch Manufacturer & Reg Search (SerpAPI)');
 const revRes = safeAll('Fetch Community Reviews (SerpAPI)');
+let offCursor = 0;
+let obfCursor = 0;
 
 function tokenize(text) {
   return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2);
@@ -1530,11 +1569,17 @@ return products.map((product, idx) => {
   sourceHealth.serpapi_marketplace = { status: mkt.status, count: mkt.entries.length, error: mkt.error };
   sources.push(...mkt.entries);
 
-  const off = mapOpenDb(offRes[idx], 'open_food_facts', 'open_food_facts', product, 'packaged_food');
+  const offInput = (product.category === 'packaged_food' || product.seed_source_status === 'barcode_found')
+    ? offRes[offCursor++]
+    : null;
+  const off = mapOpenDb(offInput, 'open_food_facts', 'open_food_facts', product, 'packaged_food');
   sourceHealth.open_food_facts = { status: off.status, count: off.entries.length, error: off.error };
   sources.push(...off.entries);
 
-  const obf = mapOpenDb(obfRes[idx], 'open_beauty_facts', 'open_beauty_facts', product, 'cosmetics');
+  const obfInput = product.category === 'cosmetics'
+    ? obfRes[obfCursor++]
+    : null;
+  const obf = mapOpenDb(obfInput, 'open_beauty_facts', 'open_beauty_facts', product, 'cosmetics');
   sourceHealth.open_beauty_facts = { status: obf.status, count: obf.entries.length, error: obf.error };
   sources.push(...obf.entries);
 
@@ -1617,13 +1662,11 @@ const scrapeCanonical = addNode({
     contentType: 'json',
     specifyBody: 'json',
     jsonBody: '={{ { url: $json.canonical_page_url, formats: ["markdown"], onlyMainContent: true } }}',
-    options: { timeout: 15000 },
+    options: { timeout: 5000 },
   },
   onError: 'continueRegularOutput',
-  retryOnFail: true,
-  maxTries: 2,
-  waitBetweenTries: 2000,
-  notes: 'Fetches full manufacturer or marketplace product page markdown when Stage 1 did not already scrape it.',
+  retryOnFail: false,
+  notes: 'Fetches full manufacturer or marketplace product page markdown when Stage 1 did not already scrape it (5s cap, no retry).',
 });
 
 const mergePageScrape = addNode({
@@ -2954,12 +2997,17 @@ connect(prepareSeed, resolveIdentity);
 connect(resolveIdentity, normalizeResolved, 'main', 0, 0);
 connect(resolveIdentity, respond5xx, 'main', 1, 0);
 
-// Stage 2 (5 parallel branches -> Merge)
+// Stage 2 (5 branches -> category-guarded OFF/OBF + Merge)
 connect(normalizeResolved, fetchMarketplace);
-connect(normalizeResolved, fetchOFF);
-connect(normalizeResolved, fetchOBF);
+connect(normalizeResolved, isFoodCategory);
+connect(normalizeResolved, isCosmeticsCategory);
 connect(normalizeResolved, fetchManufacturer);
 connect(normalizeResolved, fetchReviews);
+
+connect(isFoodCategory, fetchOFF, 'main', 0, 0);
+connect(isFoodCategory, mergeSources, 'main', 1, 5);
+connect(isCosmeticsCategory, fetchOBF, 'main', 0, 0);
+connect(isCosmeticsCategory, mergeSources, 'main', 1, 6);
 
 connect(fetchMarketplace, mergeSources, 'main', 0, 0);
 connect(fetchOFF, mergeSources, 'main', 0, 1);
