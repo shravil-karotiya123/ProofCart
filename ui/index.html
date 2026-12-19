@@ -1,0 +1,1228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProofCart — Webhook Test Console</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --border: #d0d7de;
+      --border-strong: #6e7781;
+      --ink: #111827;
+      --ink-muted: #4b5563;
+      --accent: #0b57d0;
+      --accent-hover: #0842a0;
+      --accent-soft: #e8f0fe;
+      --ok-bg: #e6f4ea;
+      --ok-ink: #137333;
+      --warn-bg: #fef7e0;
+      --warn-ink: #8a5300;
+      --high-bg: #fce8e6;
+      --high-ink: #a50e0e;
+      --crit-bg: #9f1239;
+      --crit-ink: #ffffff;
+      --info-bg: #eef2ff;
+      --info-ink: #3730a3;
+      --muted-bg: #eceff1;
+      --muted-ink: #37474f;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(17, 24, 39, 0.08), 0 1px 2px rgba(17, 24, 39, 0.04);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      font-size: 1rem;
+    }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 1.5rem 1rem 3rem;
+    }
+
+    .masthead {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.75rem;
+      margin-block-end: 1.25rem;
+    }
+
+    .masthead h1 {
+      margin: 0;
+      font-size: 1.6rem;
+      letter-spacing: -0.02em;
+    }
+
+    .masthead p {
+      margin: 0.2rem 0 0;
+      color: var(--ink-muted);
+      font-size: 0.95rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1.25rem;
+      margin-block-end: 1.25rem;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-block-end: 1.25rem;
+    }
+
+    .presets-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-inline-end: 0.25rem;
+    }
+
+    button {
+      font: inherit;
+      font-size: max(0.95rem, 0.95em);
+      cursor: pointer;
+    }
+
+    .btn-chip {
+      background: var(--surface-subtle);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.35rem 0.85rem;
+      font-size: 0.85rem;
+      min-height: 36px;
+    }
+
+    .btn-chip:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 0.7rem 1.35rem;
+      min-height: 48px;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 0.65rem 1.1rem;
+      min-height: 48px;
+      font-weight: 500;
+    }
+
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-subtle); }
+
+    :is(button, input, select, textarea, summary, a):focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    fieldset {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem 1rem;
+      margin: 0 0 1rem;
+      min-inline-size: 0;
+    }
+
+    legend {
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 0 0.4rem;
+    }
+
+    .radio-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem 1.15rem;
+      align-items: center;
+    }
+
+    .radio-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-height: 40px;
+      cursor: pointer;
+    }
+
+    .radio-option input[type="radio"] {
+      width: 1.1rem;
+      height: 1.1rem;
+      accent-color: var(--accent);
+      margin: 0;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      margin-block-end: 0.95rem;
+    }
+
+    .field:last-child { margin-block-end: 0; }
+
+    .field label {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    .field input[type="text"],
+    .field input[type="url"] {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      padding: 0.7rem 0.85rem;
+      min-height: 48px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+      width: 100%;
+    }
+
+    .field input:user-invalid,
+    .field input[aria-invalid="true"] {
+      border-color: var(--high-ink);
+      background: #fff8f7;
+    }
+
+    .hint {
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+    }
+
+    .error-text {
+      font-size: 0.85rem;
+      color: var(--high-ink);
+      font-weight: 500;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin-block-start: 1rem;
+    }
+
+    .endpoint-note {
+      margin-block-start: 0.5rem;
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+      word-break: break-all;
+    }
+
+    details {
+      margin-block-start: 0.75rem;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--accent);
+      padding: 0.25rem 0;
+    }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.84rem;
+      line-height: 1.45;
+      margin: 0.5rem 0 0;
+      max-height: 460px;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      margin-block-end: 1.25rem;
+      font-size: 0.95rem;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .status-bar[data-state="loading"] { background: var(--accent-soft); border-color: var(--accent); color: #0b3c91; }
+    .status-bar[data-state="ok"] { background: var(--ok-bg); border-color: var(--ok-ink); color: var(--ok-ink); }
+    .status-bar[data-state="error"] { background: var(--high-bg); border-color: var(--high-ink); color: var(--high-ink); }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .score-layout {
+      display: grid;
+      grid-template-columns: minmax(180px, 240px) 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    @media (max-width: 680px) {
+      .score-layout { grid-template-columns: 1fr; }
+    }
+
+    .score-badge {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      text-align: center;
+    }
+
+    .score-number {
+      font-size: 3rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+
+    .score-meter {
+      height: 10px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 0.75rem 0 0.5rem;
+    }
+
+    .score-meter-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.3s ease;
+    }
+
+    .breakdown-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .breakdown-item {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.8rem;
+      font-size: 0.88rem;
+    }
+
+    .breakdown-item strong {
+      display: block;
+      font-size: 1.1rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-block-start: 0.6rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .pill-ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .pill-high { background: var(--high-bg); color: var(--high-ink); }
+    .pill-crit { background: var(--crit-bg); color: var(--crit-ink); }
+    .pill-info { background: var(--info-bg); color: var(--info-ink); }
+    .pill-muted { background: var(--muted-bg); color: var(--muted-ink); }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 0.85rem;
+    }
+
+    article.card {
+      container-type: inline-size;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    article.card.is-critical { border-inline-start: 4px solid var(--crit-bg); }
+    article.card.is-high { border-inline-start: 4px solid var(--high-ink); }
+    article.card.is-medium { border-inline-start: 4px solid var(--warn-ink); }
+    article.card.is-low { border-inline-start: 4px solid var(--border-strong); }
+
+    article.card header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    article.card h3, article.card h4 {
+      margin: 0;
+      font-size: 0.98rem;
+    }
+
+    article.card p {
+      margin: 0;
+      font-size: 0.9rem;
+    }
+
+    article.card footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 0.9rem;
+      margin-block-start: 0.25rem;
+      font-size: 0.82rem;
+    }
+
+    article.card footer a {
+      color: var(--accent);
+      text-decoration: underline;
+      word-break: break-all;
+    }
+
+    .section-title {
+      margin: 0 0 0.75rem;
+      font-size: 1.15rem;
+      letter-spacing: -0.01em;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-block-end: 1rem;
+    }
+
+    .tab-btn {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.55rem 0.95rem;
+      min-height: 44px;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: start;
+      padding: 0.6rem 0.7rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-subtle);
+      font-weight: 600;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85em;
+    }
+
+    .muted { color: var(--ink-muted); }
+
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div>
+        <h1>ProofCart — Webhook Test Console</h1>
+        <p>Send single-product or comparison test cases to your n8n Product Truth Checker workflow.</p>
+      </div>
+      <span class="pill pill-info">POST /check-product</span>
+    </header>
+
+    <section class="panel" aria-labelledby="form-heading">
+      <h2 id="form-heading" class="section-title">Test Case Builder</h2>
+
+      <div class="presets" role="group" aria-label="Quick sample test cases">
+        <span class="presets-label">Samples:</span>
+        <button type="button" class="btn-chip" data-preset="boat">Boat Airdopes 141</button>
+        <button type="button" class="btn-chip" data-preset="compare">Compare 2 Earbuds</button>
+        <button type="button" class="btn-chip" data-preset="serum">Minimalist Niacinamide Serum</button>
+        <button type="button" class="btn-chip" data-preset="food">Maggi 2-Minute Noodles</button>
+        <button type="button" class="btn-chip" data-preset="invalid">Test 400 Validation</button>
+      </div>
+
+      <form id="test-form" novalidate aria-labelledby="form-heading">
+        <fieldset>
+          <legend>Webhook Endpoint</legend>
+          <div class="radio-row">
+            <label class="radio-option">
+              <input type="radio" name="endpointMode" value="test" checked>
+              <span>Test URL (click <em>Execute workflow</em> in n8n first)</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="endpointMode" value="prod">
+              <span>Production URL (workflow must be Published)</span>
+            </label>
+          </div>
+          <p class="endpoint-note">Target: <span id="active-url" class="mono"></span></p>
+          <details>
+            <summary>Use custom webhook URL</summary>
+            <div class="field" style="margin-block-start:0.5rem;">
+              <label for="custom-url">Custom Webhook URL</label>
+              <input type="url" id="custom-url" name="customUrl" placeholder="https://shravil.app.n8n.cloud/webhook/check-product" autocorrect="off" autocapitalize="none" spellcheck="false">
+              <span class="hint">Leave blank to use the selected Test or Production URL above.</span>
+            </div>
+          </details>
+        </fieldset>
+
+        <div class="grid-2">
+          <fieldset>
+            <legend>Test Mode</legend>
+            <div class="radio-row">
+              <label class="radio-option">
+                <input type="radio" name="mode" value="single" checked>
+                <span>Single product</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="mode" value="compare">
+                <span>Compare 2–3 products</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Output Language</legend>
+            <div class="radio-row">
+              <label class="radio-option">
+                <input type="radio" name="language" value="en" checked>
+                <span>English (en)</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="language" value="hi">
+                <span>Hindi (hi)</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="language" value="gu">
+                <span>Gujarati (gu)</span>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+
+        <fieldset>
+          <legend>Category Checklist</legend>
+          <div class="radio-row">
+            <label class="radio-option">
+              <input type="radio" name="category" value="auto" checked>
+              <span>Auto-detect</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="category" value="electronics">
+              <span>Electronics</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="category" value="cosmetics">
+              <span>Cosmetics</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="category" value="packaged_food">
+              <span>Packaged food</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="single-inputs">
+          <div class="field">
+            <label for="single-product">Product name, URL, or barcode <span aria-hidden="true">*</span></label>
+            <input type="text" id="single-product" name="singleProduct" required value="Boat Airdopes 141" placeholder="e.g., Boat Airdopes 141, https://..., or 8901234567890" aria-describedby="single-help single-err" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send">
+            <span id="single-help" class="hint">Auto-detects http/https URLs, 6–14 digit barcodes, or product names.</span>
+            <span id="single-err" class="error-text" hidden></span>
+          </div>
+        </div>
+
+        <div id="compare-inputs" hidden>
+          <div class="field">
+            <label for="prod-1">Product 1 (name, URL, or barcode) <span aria-hidden="true">*</span></label>
+            <input type="text" id="prod-1" name="prod1" placeholder="e.g., Boat Airdopes 141" autocorrect="off" autocapitalize="none" spellcheck="false">
+            <span id="prod-1-err" class="error-text" hidden></span>
+          </div>
+          <div class="field">
+            <label for="prod-2">Product 2 (name, URL, or barcode) <span aria-hidden="true">*</span></label>
+            <input type="text" id="prod-2" name="prod2" placeholder="e.g., Noise Buds VS104" autocorrect="off" autocapitalize="none" spellcheck="false">
+            <span id="prod-2-err" class="error-text" hidden></span>
+          </div>
+          <div class="field">
+            <label for="prod-3">Product 3 (optional)</label>
+            <input type="text" id="prod-3" name="prod3" placeholder="Optional 3rd product to compare" autocorrect="off" autocapitalize="none" spellcheck="false">
+          </div>
+        </div>
+
+        <details>
+          <summary>Preview JSON payload</summary>
+          <pre id="payload-preview"></pre>
+        </details>
+
+        <div class="actions">
+          <button type="submit" id="submit-btn" class="btn-primary">Run Truth Check</button>
+          <button type="button" id="cancel-btn" class="btn-secondary" hidden>Cancel</button>
+          <button type="button" id="copy-curl-btn" class="btn-secondary">Copy cURL</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="status-bar" class="status-bar" role="status" aria-live="polite" hidden></div>
+
+    <section id="error-panel" class="panel" hidden aria-labelledby="error-heading">
+      <h2 id="error-heading" class="section-title">Request Error</h2>
+      <p id="error-summary"></p>
+      <p id="error-tip" class="hint"></p>
+      <pre id="error-raw" hidden></pre>
+    </section>
+
+    <section id="results-panel" hidden aria-label="Verification results">
+      <div id="comparison-panel" class="panel" hidden></div>
+      <div id="product-tabs" class="tabs" role="tablist" aria-label="Products in report" hidden></div>
+      <div id="product-view"></div>
+      <div class="panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+          <h2 class="section-title" style="margin:0;">Raw JSON Response</h2>
+          <button type="button" id="copy-json-btn" class="btn-secondary" style="min-height:38px; padding:0.35rem 0.85rem;">Copy JSON</button>
+        </div>
+        <details>
+          <summary>Expand full response JSON</summary>
+          <pre id="raw-json"></pre>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const ENDPOINTS = {
+        test: 'https://shravil.app.n8n.cloud/webhook-test/check-product',
+        prod: 'https://shravil.app.n8n.cloud/webhook/check-product',
+      };
+
+      const form = document.getElementById('test-form');
+      const activeUrlEl = document.getElementById('active-url');
+      const customUrlInput = document.getElementById('custom-url');
+      const singleWrap = document.getElementById('single-inputs');
+      const compareWrap = document.getElementById('compare-inputs');
+      const singleInput = document.getElementById('single-product');
+      const prod1Input = document.getElementById('prod-1');
+      const prod2Input = document.getElementById('prod-2');
+      const prod3Input = document.getElementById('prod-3');
+      const payloadPreview = document.getElementById('payload-preview');
+      const submitBtn = document.getElementById('submit-btn');
+      const cancelBtn = document.getElementById('cancel-btn');
+      const copyCurlBtn = document.getElementById('copy-curl-btn');
+      const copyJsonBtn = document.getElementById('copy-json-btn');
+      const statusBar = document.getElementById('status-bar');
+      const errorPanel = document.getElementById('error-panel');
+      const errorSummary = document.getElementById('error-summary');
+      const errorTip = document.getElementById('error-tip');
+      const errorRaw = document.getElementById('error-raw');
+      const resultsPanel = document.getElementById('results-panel');
+      const comparisonPanel = document.getElementById('comparison-panel');
+      const productTabs = document.getElementById('product-tabs');
+      const productView = document.getElementById('product-view');
+      const rawJsonEl = document.getElementById('raw-json');
+
+      let forceInvalidPayload = false;
+      let activeController = null;
+      let timerId = null;
+      let lastResponseJson = null;
+
+      function getRadio(name) {
+        return form.querySelector(`input[name="${name}"]:checked`)?.value || '';
+      }
+
+      function setRadio(name, val) {
+        const el = form.querySelector(`input[name="${name}"][value="${val}"]`);
+        if (el) el.checked = true;
+      }
+
+      function getTargetUrl() {
+        const custom = customUrlInput.value.trim();
+        return custom || ENDPOINTS[getRadio('endpointMode')] || ENDPOINTS.test;
+      }
+
+      function classifyIdentifier(raw, category) {
+        const v = raw.trim();
+        let entry;
+        if (/^https?:\/\/\S+/i.test(v)) entry = { url: v };
+        else if (/^\d{6,14}$/.test(v)) entry = { barcode: v };
+        else entry = { product: v };
+        if (category && category !== 'auto') entry.category = category;
+        return entry;
+      }
+
+      function buildPayload() {
+        if (forceInvalidPayload) return {};
+        const mode = getRadio('mode');
+        const category = getRadio('category');
+        const language = getRadio('language');
+
+        if (mode === 'compare') {
+          const list = [prod1Input.value, prod2Input.value, prod3Input.value]
+            .map(s => s.trim())
+            .filter(Boolean)
+            .map(s => classifyIdentifier(s, category));
+          return { products: list, category, language };
+        }
+
+        const single = classifyIdentifier(singleInput.value, category);
+        return { ...single, category, language };
+      }
+
+      function syncUiState() {
+        const isCompare = getRadio('mode') === 'compare';
+        singleWrap.hidden = isCompare;
+        compareWrap.hidden = !isCompare;
+        singleInput.required = !isCompare && !forceInvalidPayload;
+        prod1Input.required = isCompare;
+        prod2Input.required = isCompare;
+        activeUrlEl.textContent = getTargetUrl();
+        payloadPreview.textContent = JSON.stringify(buildPayload(), null, 2);
+      }
+
+      function clearFieldError(input, errEl) {
+        input.removeAttribute('aria-invalid');
+        errEl.textContent = '';
+        errEl.hidden = true;
+      }
+
+      function setFieldError(input, errEl, message) {
+        input.setAttribute('aria-invalid', 'true');
+        errEl.textContent = message;
+        errEl.hidden = false;
+      }
+
+      function validateForm() {
+        if (forceInvalidPayload) return true;
+        const isCompare = getRadio('mode') === 'compare';
+        const singleErr = document.getElementById('single-err');
+        const p1Err = document.getElementById('prod-1-err');
+        const p2Err = document.getElementById('prod-2-err');
+        clearFieldError(singleInput, singleErr);
+        clearFieldError(prod1Input, p1Err);
+        clearFieldError(prod2Input, p2Err);
+
+        let firstInvalid = null;
+        if (isCompare) {
+          if (prod1Input.value.trim().length < 2) {
+            setFieldError(prod1Input, p1Err, 'Enter at least 2 characters (product name, URL, or barcode).');
+            firstInvalid ||= prod1Input;
+          }
+          if (prod2Input.value.trim().length < 2) {
+            setFieldError(prod2Input, p2Err, 'Enter a second product to compare (min 2 characters).');
+            firstInvalid ||= prod2Input;
+          }
+        } else if (singleInput.value.trim().length < 2) {
+          setFieldError(singleInput, singleErr, 'Enter a product name (min 2 chars), http/https URL, or 6–14 digit barcode.');
+          firstInvalid = singleInput;
+        }
+
+        if (firstInvalid) {
+          firstInvalid.focus();
+          return false;
+        }
+        return true;
+      }
+
+      // Clear errors on input; validate gently on blur once edited
+      [[singleInput, 'single-err'], [prod1Input, 'prod-1-err'], [prod2Input, 'prod-2-err']].forEach(([inp, errId]) => {
+        const errEl = document.getElementById(errId);
+        inp.addEventListener('input', () => {
+          forceInvalidPayload = false;
+          clearFieldError(inp, errEl);
+          syncUiState();
+        });
+        inp.addEventListener('blur', () => {
+          if (inp.value.trim().length > 0 && inp.value.trim().length < 2) {
+            setFieldError(inp, errEl, 'Enter at least 2 characters.');
+          }
+        });
+      });
+
+      prod3Input.addEventListener('input', () => { forceInvalidPayload = false; syncUiState(); });
+      customUrlInput.addEventListener('input', syncUiState);
+      form.addEventListener('change', (e) => {
+        if (e.target.name !== 'endpointMode') forceInvalidPayload = false;
+        syncUiState();
+      });
+
+      document.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.preset;
+          forceInvalidPayload = false;
+          clearFieldError(singleInput, document.getElementById('single-err'));
+          clearFieldError(prod1Input, document.getElementById('prod-1-err'));
+          clearFieldError(prod2Input, document.getElementById('prod-2-err'));
+
+          if (p === 'boat') {
+            setRadio('mode', 'single');
+            setRadio('category', 'electronics');
+            setRadio('language', 'en');
+            singleInput.value = 'Boat Airdopes 141';
+          } else if (p === 'compare') {
+            setRadio('mode', 'compare');
+            setRadio('category', 'electronics');
+            setRadio('language', 'en');
+            prod1Input.value = 'Boat Airdopes 141';
+            prod2Input.value = 'Noise Buds VS104';
+            prod3Input.value = '';
+          } else if (p === 'serum') {
+            setRadio('mode', 'single');
+            setRadio('category', 'cosmetics');
+            setRadio('language', 'en');
+            singleInput.value = 'Minimalist Niacinamide 10% Face Serum';
+          } else if (p === 'food') {
+            setRadio('mode', 'single');
+            setRadio('category', 'packaged_food');
+            setRadio('language', 'en');
+            singleInput.value = 'Maggi 2-Minute Noodles Masala';
+          } else if (p === 'invalid') {
+            setRadio('mode', 'single');
+            forceInvalidPayload = true;
+            singleInput.value = '';
+          }
+          syncUiState();
+        });
+      });
+
+      function el(tag, attrs = {}, children = []) {
+        const node = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (v === null || v === undefined) continue;
+          if (k === 'className') node.className = v;
+          else if (k === 'text') node.textContent = v;
+          else node.setAttribute(k, String(v));
+        }
+        for (const c of children) {
+          if (c === null || c === undefined) continue;
+          node.append(typeof c === 'string' ? document.createTextNode(c) : c);
+        }
+        return node;
+      }
+
+      function safeHref(url) {
+        try {
+          const parsed = new URL(String(url));
+          return (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? parsed.href : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function sevPill(severity, isSafety) {
+        const s = String(severity || 'low').toLowerCase();
+        const map = {
+          critical: ['pill-crit', 'CRITICAL'],
+          high: ['pill-high', 'HIGH'],
+          medium: ['pill-warn', 'MEDIUM'],
+          low: ['pill-muted', 'LOW'],
+        };
+        const [cls, label] = map[s] || map.low;
+        return el('span', { className: `pill ${cls}`, text: (isSafety ? 'SAFETY · ' : '') + label });
+      }
+
+      function verdictPill(verdict) {
+        const map = {
+          Supported: ['pill-ok', 'Supported'],
+          Contradicted: ['pill-crit', 'Contradicted'],
+          Unsupported: ['pill-warn', 'Unsupported'],
+          Vague: ['pill-info', 'Vague'],
+        };
+        const [cls, label] = map[verdict] || ['pill-muted', String(verdict || 'Unknown')];
+        return el('span', { className: `pill ${cls}`, text: label });
+      }
+
+      function setStatus(state, message, withSpinner = false) {
+        statusBar.hidden = false;
+        statusBar.dataset.state = state;
+        statusBar.replaceChildren();
+        if (withSpinner) statusBar.append(el('span', { className: 'spinner', 'aria-hidden': 'true' }));
+        statusBar.append(el('span', { text: message }));
+      }
+
+      function renderComparison(data) {
+        comparisonPanel.replaceChildren();
+        if (data.mode !== 'comparison' || !data.comparison) {
+          comparisonPanel.hidden = true;
+          return;
+        }
+        comparisonPanel.hidden = false;
+        const { matrix, evidence_leader: leader, narrative } = data.comparison;
+        comparisonPanel.append(el('h2', { className: 'section-title', text: 'Side-by-Side Comparison (Evidence Only)' }));
+
+        if (leader) {
+          const text = leader.status === 'tie_within_margin'
+            ? `Tie within ${leader.margin} pts: ${(leader.products || []).join(', ')}`
+            : `Evidence leader (+${leader.margin} pts): ${(leader.products || []).join(', ')}`;
+          comparisonPanel.append(el('p', {}, [el('span', { className: 'pill pill-ok', text })]));
+        }
+
+        if (narrative) {
+          const box = el('article', { className: 'card', style: 'margin-block:0.85rem;' }, [
+            el('h3', { text: narrative.headline || 'Evidence Summary' }),
+            el('p', { text: narrative.evidence_based_verdict || '' }),
+            narrative.safety_comparison ? el('p', {}, [el('strong', { text: 'Safety: ' }), narrative.safety_comparison]) : null,
+            narrative.limitations ? el('p', { className: 'muted', text: `Limitations: ${narrative.limitations}` }) : null,
+          ]);
+          comparisonPanel.append(box);
+        }
+
+        if (matrix?.columns && matrix?.rows) {
+          const thead = el('thead', {}, [
+            el('tr', {}, [
+              el('th', { text: 'Metric' }),
+              ...matrix.columns.map(col => el('th', { text: col })),
+            ]),
+          ]);
+          const tbody = el('tbody', {}, matrix.rows.map(row =>
+            el('tr', {}, [
+              el('th', { scope: 'row', text: row.metric }),
+              ...(row.values || []).map(v => el('td', { text: String(v ?? '—') })),
+            ])
+          ));
+          comparisonPanel.append(el('div', { className: 'table-wrap' }, [el('table', {}, [thead, tbody])]));
+        }
+      }
+
+      function renderProduct(prod) {
+        productView.replaceChildren();
+        const ts = prod.trust_score || {};
+        const bd = ts.breakdown || {};
+        const score = Number(ts.overall_score ?? 0);
+
+        // Trust Score & Source Health panel
+        const scorePanel = el('section', { className: 'panel' }, [
+          el('h2', { className: 'section-title', text: `${prod.canonical_name || 'Product'} (${prod.category || 'unknown'})` }),
+          el('div', { className: 'score-layout' }, [
+            el('div', { className: 'score-badge' }, [
+              el('div', { className: 'muted', text: 'Trust / Completeness' }),
+              el('div', { className: 'score-number', text: `${score}` }),
+              el('div', { className: 'muted', text: 'out of 100' }),
+              el('div', { className: 'score-meter' }, [
+                el('div', { className: 'score-meter-fill', style: `width:${Math.max(0, Math.min(100, score))}%` }),
+              ]),
+            ]),
+            el('div', {}, [
+              el('ul', { className: 'breakdown-list' }, [
+                el('li', { className: 'breakdown-item' }, ['Completeness (35%)', el('strong', { text: `${bd.completeness_score?.value ?? '—'}%` }), el('span', { className: 'muted', text: `${bd.completeness_score?.present ?? 0}/${bd.completeness_score?.total ?? 0} checklist items` })]),
+                el('li', { className: 'breakdown-item' }, ['Claim Support (30%)', el('strong', { text: `${bd.claim_support_score?.value ?? '—'}%` }), el('span', { className: 'muted', text: bd.claim_support_score?.status || '' })]),
+                el('li', { className: 'breakdown-item' }, ['Source Agreement (20%)', el('strong', { text: `${bd.source_agreement_score?.value ?? '—'}%` }), el('span', { className: 'muted', text: `${bd.source_agreement_score?.numeric_conflicts ?? 0} numeric / ${bd.source_agreement_score?.semantic_conflicts ?? 0} semantic` })]),
+                el('li', { className: 'breakdown-item' }, ['Freshness (15%)', el('strong', { text: `${bd.freshness_score?.value ?? '—'}%` }), el('span', { className: 'muted', text: bd.freshness_score?.status || '' })]),
+                el('li', { className: 'breakdown-item' }, ['Safety Penalty', el('strong', { text: `−${bd.safety_penalty?.value ?? 0}` }), el('span', { className: 'muted', text: `cap ${bd.safety_penalty?.max_cap ?? 30}` })]),
+              ]),
+              el('p', { className: 'hint mono', style: 'margin-block-start:0.65rem;', text: ts.formula || '' }),
+              el('div', { className: 'pills' }, Object.entries(prod.source_health || {}).map(([k, v]) => {
+                const st = v?.status || 'unknown';
+                const cls = st === 'ok' ? 'pill-ok' : (st === 'failed' ? 'pill-high' : 'pill-muted');
+                return el('span', { className: `pill ${cls}`, text: `${k}: ${st}${v?.count ? ` (${v.count})` : ''}` });
+              })),
+            ]),
+          ]),
+        ]);
+        productView.append(scorePanel);
+
+        // Plain-Language Summary
+        const pl = prod.plain_language || {};
+        const plPanel = el('section', { className: 'panel' }, [
+          el('h2', { className: 'section-title', text: 'What This Means For You' }),
+          el('p', { text: pl.what_this_means_for_you || 'No plain-language summary returned.' }),
+          (pl.safety_highlights || []).length > 0 ? el('div', {}, [
+            el('h3', { style: 'font-size:0.95rem; margin:0.75rem 0 0.35rem;', text: 'Safety Highlights' }),
+            el('ul', {}, pl.safety_highlights.map(s => el('li', { text: s }))),
+          ]) : null,
+          (pl.jargon_explanations || []).length > 0 ? el('div', { className: 'card-grid', style: 'margin-block-start:0.85rem;' },
+            pl.jargon_explanations.map(j => el('article', { className: 'card' }, [
+              el('h4', { text: j.term }),
+              el('p', { text: j.simple_explanation }),
+              j.why_it_matters ? el('p', { className: 'muted', text: j.why_it_matters }) : null,
+            ]))
+          ) : null,
+        ]);
+        productView.append(plPanel);
+
+        // Red-Flag Report
+        const flags = prod.red_flags?.flags || [];
+        const flagPanel = el('section', { className: 'panel' }, [
+          el('h2', { className: 'section-title', text: `Red-Flag Report (${flags.length} total, safety first)` }),
+          flags.length === 0
+            ? el('p', { className: 'muted', text: 'No red flags reported.' })
+            : el('div', { className: 'card-grid' }, flags.map(f => {
+              const sev = String(f.severity || 'low').toLowerCase();
+              const footerLinks = (f.source_evidence || []).map(ev => {
+                const href = safeHref(ev.source_url);
+                const label = ev.value ? `${ev.source_type || 'source'}: ${ev.value}` : (ev.source_type || ev.source_url);
+                return href
+                  ? el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: label })
+                  : el('span', { className: 'muted', text: label });
+              });
+              return el('article', { className: `card is-${sev}` }, [
+                el('header', {}, [
+                  sevPill(sev, f.is_safety_flag),
+                  el('span', { className: 'pill pill-muted', text: f.field || f.flag_type || 'general' }),
+                  f.could_not_verify ? el('span', { className: 'pill pill-warn', text: 'could not verify' }) : null,
+                ]),
+                el('p', { text: f.message || '' }),
+                footerLinks.length > 0 ? el('footer', {}, footerLinks) : null,
+              ]);
+            })),
+        ]);
+        productView.append(flagPanel);
+
+        // Claim Verification
+        const claims = prod.verified_claims || [];
+        const claimPanel = el('section', { className: 'panel' }, [
+          el('h2', { className: 'section-title', text: `Claim Verification (${claims.length} audited)` }),
+          claims.length === 0
+            ? el('p', { className: 'muted', text: 'No marketing claims extracted for auditing.' })
+            : el('div', { className: 'card-grid' }, claims.map(c => {
+              const links = (c.evidence_quotes || []).map(q => {
+                const href = safeHref(q.source_url);
+                return href
+                  ? el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: `${q.source_type || 'source'}: "${q.quote}"` })
+                  : el('span', { className: 'muted', text: `"${q.quote}"` });
+              });
+              return el('article', { className: 'card' }, [
+                el('header', {}, [
+                  verdictPill(c.verdict),
+                  el('span', { className: 'pill pill-muted', text: c.claim_type || 'other' }),
+                ]),
+                el('h4', { text: c.claim_text || '' }),
+                el('p', { text: c.reasoning || '' }),
+                (c.missing_evidence || []).length > 0 ? el('p', { className: 'muted', text: `Missing: ${c.missing_evidence.join('; ')}` }) : null,
+                links.length > 0 ? el('footer', {}, links) : null,
+              ]);
+            })),
+        ]);
+        productView.append(claimPanel);
+      }
+
+      function renderResults(data) {
+        lastResponseJson = data;
+        resultsPanel.hidden = false;
+        rawJsonEl.textContent = JSON.stringify(data, null, 2);
+        renderComparison(data);
+
+        const products = Array.isArray(data.products) && data.products.length > 0
+          ? data.products
+          : [{
+              canonical_name: data.fact_sheet?.model || 'Product',
+              category: data.fact_sheet?.category,
+              source_health: data.source_health,
+              fact_sheet: data.fact_sheet,
+              red_flags: data.red_flag_report,
+              verified_claims: data.verified_claims,
+              trust_score: data.trust_score,
+              plain_language: data.plain_language,
+            }];
+
+        productTabs.replaceChildren();
+        if (products.length > 1) {
+          productTabs.hidden = false;
+          products.forEach((p, idx) => {
+            const btn = el('button', {
+              type: 'button',
+              className: 'tab-btn',
+              role: 'tab',
+              'aria-selected': idx === 0 ? 'true' : 'false',
+              text: `${p.canonical_name || `Product ${idx + 1}`} (${p.trust_score?.overall_score ?? '—'}/100)`,
+            });
+            btn.addEventListener('click', () => {
+              productTabs.querySelectorAll('.tab-btn').forEach(b => b.setAttribute('aria-selected', 'false'));
+              btn.setAttribute('aria-selected', 'true');
+              renderProduct(p);
+            });
+            productTabs.append(btn);
+          });
+        } else {
+          productTabs.hidden = true;
+        }
+        renderProduct(products[0]);
+      }
+
+      function showError(summary, tip, rawText = '') {
+        errorPanel.hidden = false;
+        errorSummary.textContent = summary;
+        errorTip.textContent = tip;
+        if (rawText) {
+          errorRaw.hidden = false;
+          errorRaw.textContent = rawText;
+        } else {
+          errorRaw.hidden = true;
+          errorRaw.textContent = '';
+        }
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!validateForm()) return;
+
+        const url = getTargetUrl();
+        const payload = buildPayload();
+
+        errorPanel.hidden = true;
+        resultsPanel.hidden = true;
+        submitBtn.disabled = true;
+        cancelBtn.hidden = false;
+
+        const startedAt = Date.now();
+        setStatus('loading', 'Calling ProofCart webhook… 0s (typical run: 25–40s)', true);
+        timerId = setInterval(() => {
+          const secs = Math.floor((Date.now() - startedAt) / 1000);
+          setStatus('loading', `Calling ProofCart webhook… ${secs}s (typical run: 25–40s)`, true);
+        }, 1000);
+
+        activeController = new AbortController();
+        try {
+          const resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: activeController.signal,
+          });
+          const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+          const rawText = await resp.text();
+          let data = null;
+          try { data = JSON.parse(rawText); } catch {}
+
+          if (!resp.ok) {
+            setStatus('error', `HTTP ${resp.status} received after ${elapsed}s`);
+            const tip = resp.status === 404
+              ? 'If using Test URL, click "Execute workflow" in n8n right before submitting. If using Production URL, Publish the workflow first.'
+              : (resp.status === 400
+                ? 'Validation worked as expected — check details below.'
+                : 'Check n8n Executions tab for node-level details.');
+            showError(
+              data?.message || `Webhook returned HTTP ${resp.status}.`,
+              tip,
+              data ? JSON.stringify(data, null, 2) : rawText
+            );
+            return;
+          }
+
+          if (!data) {
+            setStatus('error', `Non-JSON response (HTTP ${resp.status}) after ${elapsed}s`);
+            showError('Expected JSON from ProofCart webhook.', 'Verify Respond 200 Report is returning JSON.', rawText);
+            return;
+          }
+
+          setStatus('ok', `Completed in ${elapsed}s (HTTP ${resp.status} · mode: ${data.mode || 'unknown'})`);
+          renderResults(data);
+        } catch (err) {
+          const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+          if (err.name === 'AbortError') {
+            setStatus('error', `Cancelled after ${elapsed}s`);
+          } else {
+            setStatus('error', `Network/CORS error after ${elapsed}s`);
+            showError(
+              err.message || 'Failed to reach webhook URL.',
+              'If using Test URL, click "Execute workflow" in n8n first. For Production URL, publish ProofCart and confirm Allowed Origins is "*" on the Webhook node.'
+            );
+          }
+        } finally {
+          clearInterval(timerId);
+          timerId = null;
+          activeController = null;
+          submitBtn.disabled = false;
+          cancelBtn.hidden = true;
+        }
+      });
+
+      cancelBtn.addEventListener('click', () => {
+        if (activeController) activeController.abort();
+      });
+
+      copyCurlBtn.addEventListener('click', async () => {
+        const curl = `curl -X POST "${getTargetUrl()}" -H "Content-Type: application/json" -d '${JSON.stringify(buildPayload()).replace(/'/g, "'\\''")}'`;
+        await navigator.clipboard.writeText(curl);
+        copyCurlBtn.textContent = 'Copied!';
+        setTimeout(() => { copyCurlBtn.textContent = 'Copy cURL'; }, 1500);
+      });
+
+      copyJsonBtn.addEventListener('click', async () => {
+        if (!lastResponseJson) return;
+        await navigator.clipboard.writeText(JSON.stringify(lastResponseJson, null, 2));
+        copyJsonBtn.textContent = 'Copied!';
+        setTimeout(() => { copyJsonBtn.textContent = 'Copy JSON'; }, 1500);
+      });
+
+      syncUiState();
+    })();
+  </script>
+</body>
+</html>

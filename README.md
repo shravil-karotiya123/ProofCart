@@ -20,6 +20,7 @@ n8n orchestration pipeline for consumer protection against misleading, conflicti
 - `validate_workflow_json.js` — Structural, UUID v4, expression, Merge-index, `onError`, and reachability validator.
 - `simulate_workflow.js` — Mock end-to-end simulation of the Code nodes, validator, and scoring formula.
 - `validate_payload.json` — Generated node-config schema validation payload.
+- `ui/index.html` — Zero-build webhook test console (supports single product, 2–3 product comparison, Test vs Production URL, English/Hindi/Gujarati, Trust Score breakdown, red flags, claim audits, plain-language jargon, comparison matrix, cURL copy, and raw JSON view).
 
 ## Required Credentials (configure inside n8n UI — never commit keys)
 1. **Google Gemini** (`googlePalmApi`, or n8n Cloud Gateway credits) — `Gemini Model (Deterministic)` and `Gemini Model (Narrative)`
