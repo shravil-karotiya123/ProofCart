@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, ExternalLink, Printer } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ExternalLink, Printer } from 'lucide-react';
 import { Button, SampleDataNotice } from '@/components/ui/Primitives';
 import { SHOWCASE_PRODUCTS } from '@/data/showcaseCatalog';
 import { EvidenceRail } from '@/components/report/EvidenceRail';
@@ -16,6 +16,8 @@ import type { ProductReportRecord, SupportedLanguage } from '@/types/report';
 interface ProductReportViewProps {
   product: ProductReportRecord;
   language: SupportedLanguage;
+  backLabel?: string;
+  onBack: () => void;
   onCompareProduct: () => void;
   onCheckAnother: () => void;
   onOpenSettings: () => void;
@@ -41,6 +43,8 @@ function resolveProductLink(product: ProductReportRecord): string | null {
 export function ProductReportView({
   product,
   language,
+  backLabel = 'Back',
+  onBack,
   onCompareProduct,
   onCheckAnother,
   onOpenSettings,
@@ -79,9 +83,21 @@ export function ProductReportView({
   const { fact_sheet, plain_language } = product;
 
   return (
-    <article className="mx-auto w-full max-w-page px-4 py-8 sm:px-6 lg:px-10">
+    <article className="mx-auto w-full max-w-page px-4 py-6 sm:py-8 sm:px-6 lg:px-10">
+      {/* One-step Back navigation */}
+      <div className="mb-3 no-print">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3.5 text-[13.5px] font-semibold text-ink shadow-sm backdrop-blur-sm hover:border-[#525CEB] hover:text-[#4A47D5] transition-colors"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{backLabel}</span>
+        </button>
+      </div>
+
       {/* Product report header */}
-      <header className="rounded-3xl border border-slate-200/90 glass-panel p-5 sm:p-6 shadow-soft">
+      <header className="rounded-3xl border border-slate-200/90 glass-panel p-4 sm:p-6 shadow-soft">
         <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-muted">
           <span className="border border-border bg-panel px-2 py-0.5 text-ink">
             {formatCategoryLabel(product.category)}

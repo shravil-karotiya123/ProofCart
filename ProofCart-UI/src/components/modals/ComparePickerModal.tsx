@@ -222,7 +222,7 @@ export function ComparePickerModal({
       }}
       className="proofcart-dialog"
     >
-      <div className="flex max-h-[calc(100vh-2rem)] flex-col rounded-[28px] border border-slate-200 bg-white shadow-2xl overflow-hidden">
+      <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col rounded-[24px] sm:rounded-[28px] border border-slate-200 bg-white shadow-2xl overflow-hidden">
         {/* Top bar with function switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5 pb-3 border-b border-slate-100">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose ProofCart function">
@@ -324,7 +324,7 @@ export function ComparePickerModal({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={`Search all ${allProducts.length} products (e.g. boAt, LG, Derma Co, Granola)...`}
-                    className="w-full min-h-[40px] rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-[13.5px] text-ink placeholder:text-slate-400 focus-visible:border-[#525CEB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#525CEB]/30"
+                    className="w-full min-h-[42px] rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-[16px] sm:text-[13.5px] text-ink placeholder:text-slate-400 focus-visible:border-[#525CEB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#525CEB]/30"
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -472,7 +472,7 @@ export function ComparePickerModal({
                               ? 'e.g. Noise Buds VS104 Max'
                               : 'e.g. OnePlus Nord Buds 2r'
                         }
-                        className="w-full min-h-[42px] rounded-xl border border-slate-200 bg-white px-3.5 text-[14px] text-ink placeholder:text-slate-400 focus-visible:border-[#525CEB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#525CEB]/30"
+                        className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-white px-3.5 text-[16px] sm:text-[14px] text-ink placeholder:text-slate-400 focus-visible:border-[#525CEB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#525CEB]/30"
                       />
                     </div>
                   ))}
@@ -492,7 +492,7 @@ export function ComparePickerModal({
                       setValidationNote(null);
                     }}
                     placeholder="e.g. Boat Airdopes 141, https://www.amazon.in/..., or 8901030865279"
-                    className="w-full min-h-[42px] rounded-xl border border-slate-200 bg-white px-3.5 text-[14px] text-ink placeholder:text-slate-400 focus-visible:border-[#525CEB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#525CEB]/30"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-white px-3.5 text-[16px] sm:text-[14px] text-ink placeholder:text-slate-400 focus-visible:border-[#525CEB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#525CEB]/30"
                   />
                 </div>
               )}

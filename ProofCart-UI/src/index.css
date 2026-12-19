@@ -62,9 +62,10 @@
   body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
     background-color: #f2f2f2;
     color: var(--color-on-surface);
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   h1,
@@ -84,7 +85,7 @@
 
   :focus {
     outline: none;
-    scroll-margin-top: 136px;
+    scroll-margin-top: 164px;
     scroll-margin-bottom: 48px;
   }
 
@@ -175,8 +176,9 @@ dialog.proofcart-dialog {
   padding: 0;
   border: 0;
   background: transparent;
-  max-width: min(860px, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
+  max-width: min(860px, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
   width: 100%;
   margin: auto;
   overflow: visible;

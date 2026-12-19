@@ -37,6 +37,25 @@ import type {
   SupportedLanguage,
 } from '@/types/report';
 
+interface NavSnapshot {
+  route: ActiveRoute;
+  report: ProductReportRecord | null;
+  comparison: CheckProductResponse | null;
+}
+
+function getBackLabel(prevRoute: ActiveRoute | null): string {
+  switch (prevRoute) {
+    case 'compare':
+      return 'Back to Compare';
+    case 'history':
+      return 'Back to History';
+    case 'report':
+      return 'Back to Report';
+    default:
+      return 'Back to Home';
+  }
+}
+
 function detectMode(raw: string): CheckRequestDraft['mode'] {
   const trimmed = raw.trim();
   if (isValidHttpUrl(trimmed)) return 'url';
@@ -81,12 +100,136 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  const navStackRef = useRef<NavSnapshot[]>([{ route: 'home', report: null, comparison: null }]);
+  const navIndexRef = useRef<number>(0);
+  const [prevRoute, setPrevRoute] = useState<ActiveRoute | null>(null);
+  const activeRouteRef = useRef<ActiveRoute>('home');
+  const activeReportRef = useRef<ProductReportRecord | null>(null);
+  const activeComparisonRef = useRef<CheckProductResponse | null>(null);
   const lastActionRef = useRef<
     | { kind: 'search'; draft: CheckRequestDraft }
     | { kind: 'feature'; feature: Exclude<ProofCartFeature, 'evidence_compare'>; sampleId: string }
     | { kind: 'compare'; ids: string[] }
     | null
   >(null);
+
+  useEffect(() => {
+    activeRouteRef.current = activeRoute;
+  }, [activeRoute]);
+  useEffect(() => {
+    activeReportRef.current = activeReport;
+  }, [activeReport]);
+  useEffect(() => {
+    activeComparisonRef.current = activeComparison;
+  }, [activeComparison]);
+
+  const applySnapshot = useCallback((snap: NavSnapshot, idx: number) => {
+    navIndexRef.current = idx;
+    setActiveRoute(snap.route);
+    setActiveReport(snap.report);
+    setActiveComparison(snap.comparison);
+    setFormError(null);
+    setProgressError(null);
+    setPrevRoute(idx > 0 ? navStackRef.current[idx - 1]?.route ?? null : null);
+  }, []);
+
+  const navigateTo = useCallback(
+    (snap: NavSnapshot, options?: { replace?: boolean; skipScroll?: boolean }) => {
+      const currentIdx = navIndexRef.current;
+      const currentSnap = navStackRef.current[currentIdx];
+
+      // Avoid stacking duplicate identical home entries
+      if (
+        !options?.replace &&
+        snap.route === 'home' &&
+        currentSnap?.route === 'home'
+      ) {
+        if (!options?.skipScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      if (options?.replace) {
+        navStackRef.current[currentIdx] = snap;
+        try {
+          window.history.replaceState({ proofcartIdx: currentIdx, route: snap.route }, '');
+        } catch {
+          // Ignore restricted history contexts
+        }
+        applySnapshot(snap, currentIdx);
+      } else {
+        const nextStack = navStackRef.current.slice(0, currentIdx + 1);
+        nextStack.push(snap);
+        navStackRef.current = nextStack;
+        const nextIdx = nextStack.length - 1;
+        try {
+          window.history.pushState({ proofcartIdx: nextIdx, route: snap.route }, '');
+        } catch {
+          // Ignore restricted history contexts
+        }
+        applySnapshot(snap, nextIdx);
+      }
+
+      if (!options?.skipScroll) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [applySnapshot]
+  );
+
+  const handleBack = useCallback(() => {
+    abortRef.current?.abort();
+    setFormError(null);
+    setProgressError(null);
+    if (navIndexRef.current > 0) {
+      try {
+        window.history.back();
+        return;
+      } catch {
+        const prevIdx = navIndexRef.current - 1;
+        const prevSnap = navStackRef.current[prevIdx] || {
+          route: 'home' as ActiveRoute,
+          report: null,
+          comparison: null,
+        };
+        applySnapshot(prevSnap, prevIdx);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+    if (activeRouteRef.current !== 'home') {
+      navigateTo(
+        { route: 'home', report: activeReportRef.current, comparison: activeComparisonRef.current },
+        { replace: true }
+      );
+    }
+  }, [applySnapshot, navigateTo]);
+
+  useEffect(() => {
+    try {
+      if (typeof window.history.state?.proofcartIdx !== 'number') {
+        window.history.replaceState({ proofcartIdx: 0, route: 'home' }, '');
+      }
+    } catch {
+      // Ignore restricted history contexts
+    }
+
+    const onPopState = (e: PopStateEvent) => {
+      abortRef.current?.abort();
+      const idx = e.state?.proofcartIdx;
+      if (typeof idx === 'number' && navStackRef.current[idx]) {
+        applySnapshot(navStackRef.current[idx], idx);
+      } else {
+        applySnapshot(
+          { route: 'home', report: activeReportRef.current, comparison: activeComparisonRef.current },
+          0
+        );
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [applySnapshot]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -125,10 +268,17 @@ export default function App() {
         feature_executed: resp.feature_executed ?? localizedBase.feature_executed,
         n8n_request_id: resp.execution_source ? resp.request_id : localizedBase.n8n_request_id,
       };
-      setActiveReport(localized);
-      setActiveRoute('report');
-      setFormError(null);
-      setProgressError(null);
+      navigateTo(
+        {
+          route: 'report',
+          report: localized,
+          comparison: activeComparisonRef.current,
+        },
+        {
+          replace: activeRouteRef.current === 'progress',
+          skipScroll: Boolean(scrollTargetId),
+        }
+      );
       recordHistory({ ...resp, products: [localized, ...resp.products.slice(1)] });
       if (scrollTargetId) {
         window.setTimeout(() => {
@@ -141,11 +291,9 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
         }, 260);
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     },
-    [language, recordHistory]
+    [language, navigateTo, recordHistory]
   );
 
   const handleLanguageChange = (nextLang: SupportedLanguage) => {
@@ -176,8 +324,14 @@ export default function App() {
       setProgressIndeterminate(isLive);
 
       if (isLive) {
-        setActiveRoute('progress');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateTo(
+          {
+            route: 'progress',
+            report: activeReportRef.current,
+            comparison: activeComparisonRef.current,
+          },
+          { replace: activeRouteRef.current === 'progress' }
+        );
       }
 
       try {
@@ -188,7 +342,16 @@ export default function App() {
         );
 
         if (result.kind === 'not_found') {
-          setActiveRoute('home');
+          if (activeRouteRef.current === 'progress') {
+            navigateTo(
+              {
+                route: 'home',
+                report: activeReportRef.current,
+                comparison: activeComparisonRef.current,
+              },
+              { replace: true }
+            );
+          }
           setFormError(result.message || 'No matching product found.');
           return;
         }
@@ -201,9 +364,12 @@ export default function App() {
 
         if (result.kind === 'report' && result.response) {
           if (!isLive) {
-            setActiveRoute('progress');
+            navigateTo({
+              route: 'progress',
+              report: activeReportRef.current,
+              comparison: activeComparisonRef.current,
+            });
             setProgressIndeterminate(false);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
             for (let step = 0; step < 5; step += 1) {
               if (controller.signal.aborted) return;
               setProgressStage(step);
@@ -217,10 +383,17 @@ export default function App() {
         setProgressError(
           err instanceof Error ? err.message : 'Report could not be generated. Please retry.'
         );
-        setActiveRoute('progress');
+        navigateTo(
+          {
+            route: 'progress',
+            report: activeReportRef.current,
+            comparison: activeComparisonRef.current,
+          },
+          { replace: activeRouteRef.current === 'progress' }
+        );
       }
     },
-    [language, openReport, settings]
+    [handleBack, language, navigateTo, openReport, settings]
   );
 
   const executeFeatureCheck = useCallback(
@@ -257,8 +430,14 @@ export default function App() {
       setProgressIndeterminate(isLive);
 
       if (isLive) {
-        setActiveRoute('progress');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateTo(
+          {
+            route: 'progress',
+            report: activeReportRef.current,
+            comparison: activeComparisonRef.current,
+          },
+          { replace: activeRouteRef.current === 'progress' }
+        );
       }
 
       try {
@@ -270,10 +449,17 @@ export default function App() {
         setProgressError(
           err instanceof Error ? err.message : `${featureLabels[feature]} failed via n8n. Please retry.`
         );
-        setActiveRoute('progress');
+        navigateTo(
+          {
+            route: 'progress',
+            report: activeReportRef.current,
+            comparison: activeComparisonRef.current,
+          },
+          { replace: activeRouteRef.current === 'progress' }
+        );
       }
     },
-    [language, openReport, settings]
+    [language, navigateTo, openReport, settings]
   );
 
   const openSampleById = useCallback(
@@ -305,8 +491,14 @@ export default function App() {
       setProgressIndeterminate(isLive);
 
       if (isLive) {
-        setActiveRoute('progress');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateTo(
+          {
+            route: 'progress',
+            report: activeReportRef.current,
+            comparison: activeComparisonRef.current,
+          },
+          { replace: activeRouteRef.current === 'progress' }
+        );
       }
 
       try {
@@ -317,18 +509,30 @@ export default function App() {
           controller.signal
         );
         if (controller.signal.aborted) return;
-        setActiveComparison(resp);
-        setActiveRoute('compare');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateTo(
+          {
+            route: 'compare',
+            report: activeReportRef.current,
+            comparison: resp,
+          },
+          { replace: activeRouteRef.current === 'progress' }
+        );
       } catch (err) {
         if (controller.signal.aborted) return;
         setProgressError(
           err instanceof Error ? err.message : 'Comparison could not be generated via n8n. Please retry.'
         );
-        setActiveRoute('progress');
+        navigateTo(
+          {
+            route: 'progress',
+            report: activeReportRef.current,
+            comparison: activeComparisonRef.current,
+          },
+          { replace: activeRouteRef.current === 'progress' }
+        );
       }
     },
-    [language, settings]
+    [language, navigateTo, settings]
   );
 
   const handleOpenFeaturePicker = useCallback(
@@ -363,8 +567,14 @@ export default function App() {
         setProgressError(null);
         setProgressStage(0);
         setProgressIndeterminate(true);
-        setActiveRoute('progress');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateTo(
+          {
+            route: 'progress',
+            report: activeReportRef.current,
+            comparison: activeComparisonRef.current,
+          },
+          { replace: activeRouteRef.current === 'progress' }
+        );
         try {
           const resp = await runComparisonCheck(
             queries.map((product) => ({ product, category })),
@@ -373,15 +583,27 @@ export default function App() {
             controller.signal
           );
           if (controller.signal.aborted) return;
-          setActiveComparison(resp);
-          setActiveRoute('compare');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          navigateTo(
+            {
+              route: 'compare',
+              report: activeReportRef.current,
+              comparison: resp,
+            },
+            { replace: activeRouteRef.current === 'progress' }
+          );
         } catch (err) {
           if (controller.signal.aborted) return;
           setProgressError(
             err instanceof Error ? err.message : 'Live comparison could not be generated via n8n. Please retry.'
           );
-          setActiveRoute('progress');
+          navigateTo(
+            {
+              route: 'progress',
+              report: activeReportRef.current,
+              comparison: activeComparisonRef.current,
+            },
+            { replace: activeRouteRef.current === 'progress' }
+          );
         }
         return;
       }
@@ -398,7 +620,7 @@ export default function App() {
         sectionId
       );
     },
-    [executeCheck, language, settings]
+    [executeCheck, language, navigateTo, settings]
   );
 
   const handleAddToCompare = (productId: string) => {
@@ -435,10 +657,11 @@ export default function App() {
           <Header
             activeRoute={activeRoute}
             onNavigate={(route) => {
-              setFormError(null);
-              setProgressError(null);
-              setActiveRoute(route);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateTo({
+                route,
+                report: activeReportRef.current,
+                comparison: activeComparisonRef.current,
+              });
             }}
             language={language}
             onLanguageChange={handleLanguageChange}
@@ -530,11 +753,7 @@ export default function App() {
                       else if (last?.kind === 'compare') handleOpenCompareSample(last.ids);
                       else executeCheck(last?.draft || draft);
                     }}
-                    onBack={() => {
-                      abortRef.current?.abort();
-                      setProgressError(null);
-                      setActiveRoute('home');
-                    }}
+                    onBack={handleBack}
                   />
                 </motion.div>
               )}
@@ -550,11 +769,15 @@ export default function App() {
                   <ProductReportView
                     product={activeReport}
                     language={language}
+                    backLabel={getBackLabel(prevRoute)}
+                    onBack={handleBack}
                     onCompareProduct={() => handleAddToCompare(activeReport.sample_id || 'pink-tws-earbuds')}
                     onCheckAnother={() => {
-                      setFormError(null);
-                      setActiveRoute('home');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      navigateTo({
+                        route: 'home',
+                        report: activeReportRef.current,
+                        comparison: activeComparisonRef.current,
+                      });
                     }}
                     onOpenSettings={() => setSettingsOpen(true)}
                   />
@@ -571,13 +794,16 @@ export default function App() {
                 >
                   <ComparisonView
                     response={activeComparison}
+                    backLabel={getBackLabel(prevRoute)}
+                    onBack={handleBack}
                     onOpenPicker={() => handleOpenFeaturePicker('evidence_compare', compareSelectedIds)}
                     onOpenProduct={(product) => {
-                      setActiveReport(
-                        product.is_sample ? localizeProduct(product, language) : product
-                      );
-                      setActiveRoute('report');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      const nextReport = product.is_sample ? localizeProduct(product, language) : product;
+                      navigateTo({
+                        route: 'report',
+                        report: nextReport,
+                        comparison: activeComparisonRef.current,
+                      });
                     }}
                     onOpenSettings={() => setSettingsOpen(true)}
                   />
@@ -594,6 +820,8 @@ export default function App() {
                 >
                   <HistoryView
                     entries={history}
+                    backLabel={getBackLabel(prevRoute)}
+                    onBack={handleBack}
                     onOpenEntry={(entry) => openReport(entry.response)}
                     onDeleteEntry={(id) => setHistory(removeHistoryEntry(id))}
                     onClearAll={() => {
@@ -601,8 +829,11 @@ export default function App() {
                       setHistory([]);
                     }}
                     onStartNewCheck={() => {
-                      setActiveRoute('home');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      navigateTo({
+                        route: 'home',
+                        report: activeReportRef.current,
+                        comparison: activeComparisonRef.current,
+                      });
                     }}
                   />
                 </motion.div>

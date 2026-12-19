@@ -1,10 +1,12 @@
-import { Clock, Trash2 } from 'lucide-react';
+import { ArrowLeft, Clock, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Primitives';
 import { formatCategoryLabel, formatDateShort } from '@/lib/format';
 import type { HistoryEntry } from '@/types/report';
 
 interface HistoryViewProps {
   entries: HistoryEntry[];
+  backLabel?: string;
+  onBack: () => void;
   onOpenEntry: (entry: HistoryEntry) => void;
   onDeleteEntry: (id: string) => void;
   onClearAll: () => void;
@@ -13,13 +15,25 @@ interface HistoryViewProps {
 
 export function HistoryView({
   entries,
+  backLabel = 'Back',
+  onBack,
   onOpenEntry,
   onDeleteEntry,
   onClearAll,
   onStartNewCheck,
 }: HistoryViewProps) {
   return (
-    <section className="mx-auto w-full max-w-[1040px] px-4 py-8 sm:px-6 lg:px-10">
+    <section className="mx-auto w-full max-w-[1040px] px-4 py-6 sm:py-8 sm:px-6 lg:px-10">
+      <div className="mb-3 no-print">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3.5 text-[13.5px] font-semibold text-ink shadow-sm backdrop-blur-sm hover:border-[#525CEB] hover:text-[#4A47D5] transition-colors"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{backLabel}</span>
+        </button>
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-border">
         <div>
           <h1 className="font-display text-[28px] sm:text-[36px] font-bold tracking-[-0.02em] text-ink">
@@ -79,7 +93,7 @@ export function HistoryView({
                 </p>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
                 <div className="text-right pr-3 border-r border-border tabular-nums">
                   <span className="block font-display text-[22px] font-bold leading-none text-ink">
                     {entry.overall_score}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeftRight, Columns, List, Plus, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Columns, List, Plus, ShieldAlert } from 'lucide-react';
 import { Button, SampleDataNotice, VerdictBadge } from '@/components/ui/Primitives';
 import { formatCategoryLabel } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -7,6 +7,8 @@ import type { CheckProductResponse, ProductReportRecord } from '@/types/report';
 
 interface ComparisonViewProps {
   response: CheckProductResponse | null;
+  backLabel?: string;
+  onBack: () => void;
   onOpenPicker: () => void;
   onOpenProduct: (product: ProductReportRecord) => void;
   onOpenSettings: () => void;
@@ -14,6 +16,8 @@ interface ComparisonViewProps {
 
 export function ComparisonView({
   response,
+  backLabel = 'Back',
+  onBack,
   onOpenPicker,
   onOpenProduct,
   onOpenSettings,
@@ -22,8 +26,18 @@ export function ComparisonView({
 
   if (!response || !response.comparison || response.products.length < 2) {
     return (
-      <section className="mx-auto w-full max-w-[960px] px-4 py-16 sm:px-6">
-        <div className="rounded-3xl border border-slate-200/90 glass-panel p-8 sm:p-12 text-center flex flex-col items-center shadow-soft">
+      <section className="mx-auto w-full max-w-[960px] px-4 py-8 sm:py-16 sm:px-6">
+        <div className="mb-4 no-print">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3.5 text-[13.5px] font-semibold text-ink shadow-sm backdrop-blur-sm hover:border-[#525CEB] hover:text-[#4A47D5] transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </button>
+        </div>
+        <div className="rounded-3xl border border-slate-200/90 glass-panel p-6 sm:p-12 text-center flex flex-col items-center shadow-soft">
           <div className="flex h-12 w-12 items-center justify-center border border-border bg-surface text-ink mb-4">
             <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
           </div>
@@ -46,7 +60,17 @@ export function ComparisonView({
   const { matrix, evidence_leader, narrative } = comparison;
 
   return (
-    <section className="mx-auto w-full max-w-[1320px] px-4 py-8 sm:px-6 lg:px-10">
+    <section className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:py-8 sm:px-6 lg:px-10">
+      <div className="mb-3 no-print">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3.5 text-[13.5px] font-semibold text-ink shadow-sm backdrop-blur-sm hover:border-[#525CEB] hover:text-[#4A47D5] transition-colors"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{backLabel}</span>
+        </button>
+      </div>
       <div className="flex flex-col gap-4 pb-6 border-b border-border sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-[28px] sm:text-[36px] font-bold leading-[1.15] tracking-[-0.02em] text-ink">

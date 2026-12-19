@@ -210,8 +210,8 @@ export function Header({
                 type="text"
                 value={quickQuery}
                 onChange={(e) => onQuickQueryChange(e.target.value)}
-                placeholder="Search any product (e.g. boAt Airdopes 141, Derma Co, LG QNED) or paste a link"
-                className="flex-1 min-w-0 bg-transparent text-[14.5px] text-ink placeholder:text-slate-400 focus-visible:outline-none"
+                placeholder="Search any product (e.g. boAt Airdopes 141, Derma Co) or link"
+                className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-[14.5px] text-ink placeholder:text-slate-400 focus-visible:outline-none"
               />
 
               {/* Compact "supports" badge cluster echoing Buyhatke screenshot */}
@@ -243,7 +243,7 @@ export function Header({
 
               <button
                 type="submit"
-                className="rounded-lg bg-[#525CEB] px-3.5 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4340C8] transition-colors shrink-0"
+                className="min-h-[38px] rounded-lg bg-[#525CEB] px-3.5 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4340C8] transition-colors shrink-0"
               >
                 Check
               </button>

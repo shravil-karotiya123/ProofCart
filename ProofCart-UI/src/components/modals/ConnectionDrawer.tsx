@@ -76,7 +76,7 @@ export function ConnectionDrawer({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.24, ease: EDITORIAL_EASE }}
-            className="relative z-10 flex h-full w-full max-w-[460px] flex-col rounded-l-[28px] border-l border-slate-200 bg-white shadow-2xl overflow-hidden"
+            className="relative z-10 flex h-full max-h-[100dvh] w-full max-w-[460px] flex-col rounded-l-[24px] sm:rounded-l-[28px] border-l border-slate-200 bg-white shadow-2xl overflow-hidden"
           >
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
               <h2

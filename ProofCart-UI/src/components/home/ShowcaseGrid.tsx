@@ -108,9 +108,7 @@ export function ShowcaseGrid({ onOpenProduct, onAddToCompare }: ShowcaseGridProp
           const innerGrid =
             group.key === 'skincare' || group.key === 'watches'
               ? 'grid-cols-1'
-              : items.length === 2
-                ? 'grid-cols-2'
-                : 'grid-cols-2';
+              : 'grid-cols-1 min-[480px]:grid-cols-2';
 
           return (
             <div
@@ -215,7 +213,7 @@ function ProductPopoutCard({
     <div
       className={cn(
         'group relative z-0 hover:z-40 focus-within:z-40 overflow-visible',
-        featured && !product.categoryGroup.includes('skincare') && !product.categoryGroup.includes('watches') && 'col-span-2'
+        featured && !product.categoryGroup.includes('skincare') && !product.categoryGroup.includes('watches') && 'min-[480px]:col-span-2'
       )}
     >
       {/* Card base (stays cleanly aligned in the grid with zero layout shift) */}
@@ -230,8 +228,8 @@ function ProductPopoutCard({
           }
         }}
         className={cn(
-          'relative flex h-full cursor-pointer flex-col rounded-2xl border border-white bg-white p-3 shadow-soft transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
-          'group-hover:shadow-popout group-hover:border-[#525CEB]/40 group-hover:scale-[1.03] group-hover:-translate-y-1',
+          'relative flex h-full cursor-pointer flex-col rounded-2xl border border-white bg-white p-3.5 shadow-soft transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          'sm:group-hover:shadow-popout sm:group-hover:border-[#525CEB]/40 sm:group-hover:scale-[1.03] sm:group-hover:-translate-y-1',
           'group-focus-within:shadow-popout group-focus-within:border-[#525CEB]/60',
           featured && (product.categoryGroup === 'skincare' || product.categoryGroup === 'watches')
             ? 'sm:flex-row sm:items-center sm:gap-5 sm:p-4'
@@ -255,8 +253,8 @@ function ProductPopoutCard({
             loading="lazy"
             className={cn(
               'h-full w-full object-contain rounded-lg transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] origin-center',
-              'group-hover:scale-[1.28] group-hover:-translate-y-5 group-hover:drop-shadow-[0_18px_28px_rgba(15,23,42,0.28)] group-hover:z-50',
-              'group-focus-within:scale-[1.22] group-focus-within:-translate-y-4'
+              'sm:group-hover:scale-[1.28] sm:group-hover:-translate-y-5 sm:group-hover:drop-shadow-[0_18px_28px_rgba(15,23,42,0.28)] sm:group-hover:z-50',
+              'group-focus-within:scale-[1.05] sm:group-focus-within:scale-[1.22] sm:group-focus-within:-translate-y-4'
             )}
           />
 

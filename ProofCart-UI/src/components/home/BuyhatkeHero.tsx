@@ -71,7 +71,7 @@ export function BuyhatkeHero({
           Welcome to ProofCart
         </h1>
 
-        <p className="mt-3 max-w-[54ch] text-[16px] sm:text-[18px] leading-[1.5] text-slate-600 bg-white/50 rounded-full px-4 py-1 backdrop-blur-[2px]">
+        <p className="mt-3 max-w-[54ch] text-[15px] sm:text-[18px] leading-[1.5] text-slate-600 bg-white/60 rounded-2xl sm:rounded-full px-4 py-1.5 backdrop-blur-[2px]">
           {copy.heroSubtitle} Scroll to watch products move behind the page.
         </p>
       </div>
@@ -110,18 +110,18 @@ export function BuyhatkeHero({
               <p className="mt-1.5 flex-1 text-[13.5px] leading-[1.45] text-slate-600">
                 Flags disagreements in battery hours, material blends, and seller wording side by side.
               </p>
-              <div className="mt-4 flex items-center justify-between gap-2">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenFeature('conflict_alerts', 'dermaglow-spf50')}
-                  className="text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2"
+                  className="min-h-[40px] text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2 whitespace-nowrap"
                 >
                   Quick Demo
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFeaturePicker('conflict_alerts', ['boat-airdopes-141'])}
-                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
+                  className="min-h-[42px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm whitespace-nowrap"
                 >
                   Choose Product
                 </button>
@@ -160,18 +160,18 @@ export function BuyhatkeHero({
               <p className="mt-1.5 flex-1 text-[13.5px] leading-[1.45] text-slate-600">
                 Compare 2 or 3 products fairly in one view — never ranked by price or star ratings.
               </p>
-              <div className="mt-4 flex items-center justify-between gap-2">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenCompareSample(['dermaglow-spf50', 'pureshield-mineral-spf50'])}
-                  className="text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2"
+                  className="min-h-[40px] text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2 whitespace-nowrap"
                 >
                   Skincare
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFeaturePicker('evidence_compare')}
-                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
+                  className="min-h-[42px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm whitespace-nowrap"
                 >
                   Choose &amp; Compare
                 </button>
@@ -204,18 +204,18 @@ export function BuyhatkeHero({
               <p className="mt-1.5 flex-1 text-[13.5px] leading-[1.45] text-slate-600">
                 Classifies marketing promises as Supported, Unsupported, Contradicted, or Vague.
               </p>
-              <div className="mt-4 flex items-center justify-between gap-2">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenFeature('claim_verifier', 'nutricrunch-granola')}
-                  className="text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2"
+                  className="min-h-[40px] text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2 whitespace-nowrap"
                 >
                   Food Demo
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFeaturePicker('claim_verifier', ['dermaglow-spf50'])}
-                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
+                  className="min-h-[42px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm whitespace-nowrap"
                 >
                   Choose Product
                 </button>
@@ -252,18 +252,18 @@ export function BuyhatkeHero({
               <p className="mt-1.5 flex-1 text-[13.5px] leading-[1.45] text-slate-600">
                 Consolidates specs, ingredients, expiry, and certifications with clickable [S#] citations.
               </p>
-              <div className="mt-4 flex items-center justify-between gap-2">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={onFocusSearch}
-                  className="text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2"
+                  className="min-h-[40px] text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2 whitespace-nowrap"
                 >
                   Paste Link
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFeaturePicker('source_fact_sheet', ['lg-qned-ai-tv'])}
-                  className="min-w-[116px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
+                  className="min-h-[42px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm whitespace-nowrap"
                 >
                   Choose Product
                 </button>
