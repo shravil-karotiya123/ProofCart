@@ -20,15 +20,16 @@ n8n orchestration pipeline for consumer protection against misleading, conflicti
 - `validate_workflow_json.js` — Structural, UUID v4, expression, Merge-index, `onError`, and reachability validator.
 - `simulate_workflow.js` — Mock end-to-end simulation of the Code nodes, validator, and scoring formula.
 - `validate_payload.json` — Generated node-config schema validation payload.
-- `ui/index.html` — Zero-build webhook test console (supports single product, 2–3 product comparison, Test vs Production URL, English/Hindi/Gujarati, Trust Score breakdown, red flags, claim audits, plain-language jargon, comparison matrix, cURL copy, and raw JSON view).
-- `ui/server.js` & `ui/start_ui.bat` — Zero-dependency local Node.js server/proxy (`http://127.0.0.1:8787`) that avoids browser CORS/`OPTIONS` preflight errors when calling n8n Cloud webhooks.
+- `ProofCart-UI/` — Production React 19 + Vite + TypeScript + Tailwind frontend wired to the live n8n webhook (`POST /check-product`) via a CORS-free Vite dev proxy (`/api/check-product`).
 
-## Running the Test UI (CORS-free)
-Double-click `ui/start_ui.bat` or run:
+## Running the Frontend (`ProofCart-UI`)
 ```bash
-node ui/server.js
+cd ProofCart-UI
+cp .env.example .env
+npm install
+npm run dev
 ```
-Then open `http://127.0.0.1:8787` in your browser. It sends requests directly to the live production webhook (`https://shravil.app.n8n.cloud/webhook/check-product`).
+Open `http://127.0.0.1:5175`. By default, `VITE_N8N_WEBHOOK_URL=/api/check-product` proxies requests server-side through Vite to `https://shravil.app.n8n.cloud/webhook/check-product` (avoiding browser CORS/preflight blocks).
 
 ## Required Credentials (configure inside n8n UI — never commit keys)
 1. **Google Gemini** (`googlePalmApi`, or n8n Cloud Gateway credits) — `Gemini Model (Deterministic)` and `Gemini Model (Narrative)`
