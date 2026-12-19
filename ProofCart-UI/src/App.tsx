@@ -4,6 +4,7 @@ import { BackgroundFrameScroll } from '@/components/background/BackgroundFrameSc
 import { Header, type ActiveRoute } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { BuyhatkeHero } from '@/components/home/BuyhatkeHero';
+import { LiveGenreFeed } from '@/components/home/LiveGenreFeed';
 import { ShowcaseGrid } from '@/components/home/ShowcaseGrid';
 import { AnalysisProgress } from '@/components/progress/AnalysisProgress';
 import { ProductReportView } from '@/components/report/ProductReportView';
@@ -775,6 +776,17 @@ export default function App() {
                     onOpenCompareSample={handleOpenCompareSample}
                     onOpenSettings={() => setSettingsOpen(true)}
                     onFocusSearch={() => document.getElementById('global-search-input')?.focus()}
+                  />
+
+                  <LiveGenreFeed
+                    onCheckProduct={(query, category) => {
+                      executeCheck({
+                        mode: 'product',
+                        value: query,
+                        category,
+                        language,
+                      });
+                    }}
                   />
 
                   <ShowcaseGrid
