@@ -523,24 +523,14 @@
 
       <form id="test-form" novalidate aria-labelledby="form-heading">
         <fieldset>
-          <legend>Webhook Endpoint</legend>
-          <div class="radio-row">
-            <label class="radio-option">
-              <input type="radio" name="endpointMode" value="test" checked>
-              <span>Test URL (click <em>Execute workflow</em> in n8n first)</span>
-            </label>
-            <label class="radio-option">
-              <input type="radio" name="endpointMode" value="prod">
-              <span>Production URL (workflow must be Published)</span>
-            </label>
-          </div>
-          <p class="endpoint-note">Target: <span id="active-url" class="mono"></span></p>
+          <legend>Webhook Endpoint (Production)</legend>
+          <p class="endpoint-note" style="margin-block-start:0;">Target: <span id="active-url" class="mono"></span></p>
           <details>
             <summary>Use custom webhook URL</summary>
             <div class="field" style="margin-block-start:0.5rem;">
               <label for="custom-url">Custom Webhook URL</label>
               <input type="url" id="custom-url" name="customUrl" placeholder="https://shravil.app.n8n.cloud/webhook/check-product" autocorrect="off" autocapitalize="none" spellcheck="false">
-              <span class="hint">Leave blank to use the selected Test or Production URL above.</span>
+              <span class="hint">Leave blank to use the permanent Production URL above.</span>
             </div>
           </details>
         </fieldset>
@@ -668,10 +658,7 @@
 
   <script>
     (() => {
-      const ENDPOINTS = {
-        test: 'https://shravil.app.n8n.cloud/webhook-test/check-product',
-        prod: 'https://shravil.app.n8n.cloud/webhook/check-product',
-      };
+      const PRODUCTION_URL = 'https://shravil.app.n8n.cloud/webhook/check-product';
       const USE_LOCAL_PROXY = location.protocol === 'http:' || location.protocol === 'https:';
       const IS_LOCAL_UI = USE_LOCAL_PROXY && /^(127\.0\.0\.1|localhost)$/i.test(location.hostname);
 
@@ -716,7 +703,7 @@
 
       function getTargetUrl() {
         const custom = customUrlInput.value.trim();
-        return custom || ENDPOINTS[getRadio('endpointMode')] || ENDPOINTS.test;
+        return custom || PRODUCTION_URL;
       }
 
       function classifyIdentifier(raw, category) {
@@ -821,8 +808,8 @@
 
       prod3Input.addEventListener('input', () => { forceInvalidPayload = false; syncUiState(); });
       customUrlInput.addEventListener('input', syncUiState);
-      form.addEventListener('change', (e) => {
-        if (e.target.name !== 'endpointMode') forceInvalidPayload = false;
+      form.addEventListener('change', () => {
+        forceInvalidPayload = false;
         syncUiState();
       });
 
@@ -1156,7 +1143,7 @@
           const useProxy = IS_LOCAL_UI && !customUrlInput.value.trim();
           const fetchUrl = useProxy ? '/api/check-product' : url;
           const fetchBody = useProxy
-            ? JSON.stringify({ mode: getRadio('endpointMode') || 'test', payload })
+            ? JSON.stringify({ mode: 'prod', payload })
             : JSON.stringify(payload);
           const resp = await fetch(fetchUrl, {
             method: 'POST',

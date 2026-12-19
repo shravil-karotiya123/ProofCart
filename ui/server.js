@@ -106,7 +106,7 @@ const server = http.createServer((req, res) => {
         sendJson(res, 400, { error: 'bad_json', message: 'Invalid JSON sent to local proxy.' });
         return;
       }
-      const mode = envelope?.mode === 'prod' ? 'prod' : 'test';
+      const mode = envelope?.mode === 'test' ? 'test' : 'prod';
       const payload = envelope?.payload ?? {};
       proxyToN8n(TARGETS[mode], JSON.stringify(payload), res);
     });

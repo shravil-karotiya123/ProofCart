@@ -28,7 +28,7 @@ Double-click `ui/start_ui.bat` or run:
 ```bash
 node ui/server.js
 ```
-Then open `http://127.0.0.1:8787` in your browser. *(On Test URL, click **Execute workflow** in n8n right before clicking **Run Truth Check**; on Production URL, publish the workflow first.)*
+Then open `http://127.0.0.1:8787` in your browser. It sends requests directly to the live production webhook (`https://shravil.app.n8n.cloud/webhook/check-product`).
 
 ## Required Credentials (configure inside n8n UI — never commit keys)
 1. **Google Gemini** (`googlePalmApi`, or n8n Cloud Gateway credits) — `Gemini Model (Deterministic)` and `Gemini Model (Narrative)`
