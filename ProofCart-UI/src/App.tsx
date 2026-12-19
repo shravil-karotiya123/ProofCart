@@ -25,6 +25,7 @@ import {
 } from '@/lib/storage';
 import { FEATURE_META } from '@/lib/catalog';
 import { isValidBarcode, isValidHttpUrl, isValidWebhookUrl } from '@/lib/format';
+import { prepareProductImage, type PreparedProductImage } from '@/lib/image';
 import type {
   CheckProductResponse,
   CheckRequestDraft,
@@ -76,6 +77,8 @@ export default function App() {
     language,
   });
   const [quickQuery, setQuickQuery] = useState('');
+  const [selectedImage, setSelectedImage] = useState<PreparedProductImage | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const [progressStage, setProgressStage] = useState(0);
@@ -267,6 +270,14 @@ export default function App() {
         execution_source: resp.execution_source ?? localizedBase.execution_source,
         feature_executed: resp.feature_executed ?? localizedBase.feature_executed,
         n8n_request_id: resp.execution_source ? resp.request_id : localizedBase.n8n_request_id,
+        input_type: localizedBase.input_type ?? resp.input_type ?? null,
+        vision_summary: localizedBase.vision_summary || resp.vision_summary || '',
+        price_comparison:
+          Array.isArray(localizedBase.price_comparison) && localizedBase.price_comparison.length > 0
+            ? localizedBase.price_comparison
+            : Array.isArray(resp.price_comparison)
+              ? resp.price_comparison
+              : localizedBase.price_comparison,
       };
       navigateTo(
         {
@@ -678,11 +689,51 @@ export default function App() {
                 language,
               };
               setQuickQuery('');
+              setSelectedImage(null);
+              setImageError(null);
               executeCheck(nextDraft);
             }}
             onBarcodeClick={() => {
+              setSelectedImage(null);
+              setImageError(null);
               setQuickQuery('8901030865279');
               document.getElementById('global-search-input')?.focus();
+            }}
+            selectedImage={selectedImage}
+            imageError={imageError}
+            onImageSelect={async (file) => {
+              setImageError(null);
+              setFormError(null);
+              try {
+                const prepared = await prepareProductImage(file);
+                setSelectedImage(prepared);
+                document.getElementById('global-search-input')?.focus();
+              } catch (err) {
+                setSelectedImage(null);
+                setImageError(err instanceof Error ? err.message : 'Could not load that image.');
+              }
+            }}
+            onImageClear={() => {
+              setSelectedImage(null);
+              setImageError(null);
+            }}
+            onImageSubmit={() => {
+              if (!selectedImage) return;
+              const hint = quickQuery.trim();
+              const nextDraft: CheckRequestDraft = {
+                mode: 'image',
+                value: hint || selectedImage.fileName,
+                category: 'auto',
+                language,
+                imageBase64: selectedImage.base64,
+                imageMime: selectedImage.mimeType,
+                imagePreviewUrl: selectedImage.previewUrl,
+                imageFileName: selectedImage.fileName,
+              };
+              setQuickQuery('');
+              setSelectedImage(null);
+              setImageError(null);
+              executeCheck(nextDraft);
             }}
             compareQueueCount={activeComparison ? activeComparison.products.length : compareSelectedIds.length}
           />

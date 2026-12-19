@@ -2,7 +2,7 @@
   "name": "AI Product Truth Checker - Full Pipeline",
   "nodes": [
     {
-      "id": "0fde0eb4-a55b-4b96-97b5-c13caa5be50f",
+      "id": "43a15c08-17cf-4d62-8b6d-372bb595c253",
       "name": "Workflow Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -18,7 +18,7 @@
       }
     },
     {
-      "id": "ac2fa8ae-9b57-494e-a977-8b41af99bb27",
+      "id": "38aed36b-0e43-438e-87aa-ffe0770aa8d4",
       "name": "Receive Product Check",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -36,11 +36,11 @@
           "allowedOrigins": "*"
         }
       },
-      "webhookId": "916cf780-ddb6-498a-bb9d-fc8b4f75085f",
+      "webhookId": "ee859a71-23c6-4d89-80d8-87339489ce2e",
       "notes": "Accepts single product ({ product | url | barcode, category?, language? }) or comparison ({ products: [...], category?, language? })."
     },
     {
-      "id": "d8894054-6e17-4956-95b0-7bae19293a0d",
+      "id": "a124505d-c9cd-4a39-bae1-a8574acd8ec8",
       "name": "Validate Request Payload",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
@@ -53,9 +53,9 @@
         "assignments": {
           "assignments": [
             {
-              "id": "f7e734ab-0df2-4302-b9d2-2501b82b4885",
+              "id": "22049947-cd7f-43a3-8d02-2b81a6abb727",
               "name": "validation",
-              "value": "={{ (() => {\n  const body = $('Receive Product Check').item.json.body ?? {};\n  const REQUIRED_SCHEMA = {\n    type: \"object\",\n    description: \"Provide either product, url, barcode, products array (1-3 entries), OR a static feature request ({ feature, static_product | static_products }).\",\n    properties: {\n      product: { type: \"string\", description: \"Product name text, e.g. 'Boat Airdopes 141'\" },\n      url: { type: \"string\", description: \"Direct http/https product page URL\" },\n      barcode: { type: \"string\", description: \"6-14 digit EAN/UPC barcode string\" },\n      products: { type: \"array\", description: \"1 to 3 product strings or { product, url, barcode, category } objects for fair comparison\" },\n      feature: { type: \"string\", enum: [\"conflict_alerts\", \"evidence_compare\", \"claim_verifier\", \"source_fact_sheet\"], description: \"Optional static UI feature route processed inside n8n\" },\n      static_product: { type: \"object\", description: \"Static product record from website data for conflict_alerts, claim_verifier, or source_fact_sheet\" },\n      static_products: { type: \"array\", description: \"2 to 3 static product records from website data for evidence_compare\" },\n      category: { type: \"string\", enum: [\"auto\", \"electronics\", \"cosmetics\", \"packaged_food\"], description: \"Optional product category checklist\" },\n      language: { type: \"string\", enum: [\"en\", \"hi\", \"gu\"], description: \"Optional plain-language output locale (default: en)\" }\n    }\n  };\n  const errors = [];\n  const details = {};\n  const allowedCategories = [\"auto\", \"electronics\", \"cosmetics\", \"packaged_food\"];\n  const allowedLanguages = [\"en\", \"hi\", \"gu\"];\n  const allowedFeatures = [\"conflict_alerts\", \"evidence_compare\", \"claim_verifier\", \"source_fact_sheet\"];\n\n  if (body.language !== undefined && allowedLanguages.indexOf(String(body.language).toLowerCase()) === -1) {\n    errors.push('Field \"language\" must be one of: ' + allowedLanguages.join(\", \") + '.');\n    details.language = \"Unsupported language\";\n  }\n\n  const hasFeatureField = body.feature !== undefined && body.feature !== null && String(body.feature).trim() !== \"\";\n  if (hasFeatureField) {\n    const feature = String(body.feature).trim().toLowerCase();\n    if (allowedFeatures.indexOf(feature) === -1) {\n      errors.push('Field \"feature\" must be one of: ' + allowedFeatures.join(\", \") + '.');\n      details.feature = \"Unsupported feature\";\n    } else if (feature === \"evidence_compare\") {\n      if (!Array.isArray(body.static_products) || body.static_products.length < 2 || body.static_products.length > 3) {\n        errors.push('Field \"static_products\" must be an array of 2 to 3 product objects for evidence_compare.');\n        details.static_products = \"Expected 2 to 3 static product objects\";\n      } else {\n        body.static_products.forEach((entry, idx) => {\n          if (!entry || typeof entry !== \"object\" || typeof entry.canonical_name !== \"string\" || !entry.canonical_name.trim() || (!entry.fact_sheet && !entry.trust_score)) {\n            errors.push('static_products[' + idx + '] must be an object with canonical_name and fact_sheet/trust_score.');\n            details['static_products[' + idx + ']'] = \"Invalid static product record\";\n          }\n        });\n      }\n    } else {\n      const sp = body.static_product;\n      if (!sp || typeof sp !== \"object\" || Array.isArray(sp) || typeof sp.canonical_name !== \"string\" || !sp.canonical_name.trim() || !sp.fact_sheet || typeof sp.fact_sheet !== \"object\") {\n        errors.push('Field \"static_product\" must be a product object with canonical_name and fact_sheet.');\n        details.static_product = \"Missing or invalid static_product record\";\n      }\n    }\n\n    if (errors.length > 0) {\n      return {\n        valid: false,\n        isStaticFeature: true,\n        feature,\n        validationError: \"Validation failed (\" + errors.length + \" issue(s)): \" + errors.join(\" | \"),\n        details,\n        requiredSchema: REQUIRED_SCHEMA,\n        requestId: $execution.id\n      };\n    }\n\n    return {\n      valid: true,\n      isStaticFeature: true,\n      feature,\n      validationError: null,\n      details: {},\n      requiredSchema: REQUIRED_SCHEMA,\n      requestId: $execution.id\n    };\n  }\n\n  const hasSingleProduct = typeof body.product === \"string\" && body.product.trim().length >= 2;\n  const hasSingleUrl = typeof body.url === \"string\" && /^https?:\\/\\/\\S+/i.test(body.url.trim());\n  const hasSingleBarcode = (typeof body.barcode === \"string\" || typeof body.barcode === \"number\") && /^\\d{6,14}$/.test(String(body.barcode).trim());\n  const hasProductsArray = Array.isArray(body.products) && body.products.length > 0;\n\n  if (!hasSingleProduct && !hasSingleUrl && !hasSingleBarcode && !hasProductsArray) {\n    errors.push('Provide one of: \"product\" (string, min 2 chars), \"url\" (http/https URL), \"barcode\" (6-14 digits), \"products\" (non-empty array, max 3), or \"feature\" with static website data.');\n    details.input = \"Missing valid product identifier\";\n  }\n\n  if (body.url !== undefined && !hasSingleUrl) {\n    errors.push('Field \"url\" must be a valid http:// or https:// URL.');\n    details.url = \"Invalid URL format\";\n  }\n\n  if (body.barcode !== undefined && !hasSingleBarcode) {\n    errors.push('Field \"barcode\" must be 6-14 numeric digits.');\n    details.barcode = \"Invalid barcode format\";\n  }\n\n  if (body.products !== undefined) {\n    if (!Array.isArray(body.products) || body.products.length === 0) {\n      errors.push('Field \"products\" must be a non-empty array.');\n      details.products = \"Must contain 1 to 3 items\";\n    } else if (body.products.length > 3) {\n      errors.push('Field \"products\" supports at most 3 products per comparison request.');\n      details.products = \"Maximum 3 products exceeded\";\n    } else {\n      body.products.forEach((entry, idx) => {\n        if (typeof entry === \"string\") {\n          if (entry.trim().length < 2) {\n            errors.push('products[' + idx + '] must be at least 2 characters.');\n            details['products[' + idx + ']'] = \"Too short\";\n          }\n        } else if (entry && typeof entry === \"object\") {\n          const okP = typeof entry.product === \"string\" && entry.product.trim().length >= 2;\n          const okU = typeof entry.url === \"string\" && /^https?:\\/\\/\\S+/i.test(entry.url.trim());\n          const okB = (typeof entry.barcode === \"string\" || typeof entry.barcode === \"number\") && /^\\d{6,14}$/.test(String(entry.barcode).trim());\n          if (!okP && !okU && !okB) {\n            errors.push('products[' + idx + '] must include a valid \"product\", \"url\", or \"barcode\".');\n            details['products[' + idx + ']'] = \"Missing valid identifier\";\n          }\n          if (entry.category !== undefined && allowedCategories.indexOf(String(entry.category).toLowerCase()) === -1) {\n            errors.push('products[' + idx + '].category must be one of: ' + allowedCategories.join(\", \"));\n            details['products[' + idx + '].category'] = \"Unsupported category\";\n          }\n        } else {\n          errors.push('products[' + idx + '] must be a string or object.');\n          details['products[' + idx + ']'] = \"Invalid item type\";\n        }\n      });\n    }\n  }\n\n  if (body.category !== undefined && allowedCategories.indexOf(String(body.category).toLowerCase()) === -1) {\n    errors.push('Field \"category\" must be one of: ' + allowedCategories.join(\", \") + '.');\n    details.category = \"Unsupported category\";\n  }\n\n  if (errors.length > 0) {\n    return {\n      valid: false,\n      isStaticFeature: false,\n      feature: null,\n      validationError: \"Validation failed (\" + errors.length + \" issue(s)): \" + errors.join(\" | \"),\n      details,\n      requiredSchema: REQUIRED_SCHEMA,\n      requestId: $execution.id\n    };\n  }\n\n  return {\n    valid: true,\n    isStaticFeature: false,\n    feature: null,\n    validationError: null,\n    details: {},\n    requiredSchema: REQUIRED_SCHEMA,\n    requestId: $execution.id\n  };\n})() }}",
+              "value": "={{ (() => {\n  const body = $('Receive Product Check').item.json.body ?? {};\n  const REQUIRED_SCHEMA = {\n    type: \"object\",\n    description: \"Provide product, url, barcode, image_base64, products array (1-3 entries), OR a static feature request ({ feature, static_product | static_products }).\",\n    properties: {\n      product: { type: \"string\", description: \"Product name text, e.g. 'Boat Airdopes 141'\" },\n      url: { type: \"string\", description: \"Direct http/https product page URL\" },\n      barcode: { type: \"string\", description: \"6-14 digit EAN/UPC barcode string\" },\n      image_base64: { type: \"string\", description: \"Base64-encoded product photo (raw or data URL, JPEG/PNG/WebP)\" },\n      image_mime: { type: \"string\", enum: [\"image/jpeg\", \"image/png\", \"image/webp\"], description: \"Optional MIME type for uploaded image\" },\n      product_hint: { type: \"string\", description: \"Optional short text hint alongside uploaded image\" },\n      products: { type: \"array\", description: \"1 to 3 product strings or { product, url, barcode, category } objects for fair comparison\" },\n      feature: { type: \"string\", enum: [\"conflict_alerts\", \"evidence_compare\", \"claim_verifier\", \"source_fact_sheet\"], description: \"Optional static UI feature route processed inside n8n\" },\n      static_product: { type: \"object\", description: \"Static product record from website data for conflict_alerts, claim_verifier, or source_fact_sheet\" },\n      static_products: { type: \"array\", description: \"2 to 3 static product records from website data for evidence_compare\" },\n      category: { type: \"string\", enum: [\"auto\", \"electronics\", \"cosmetics\", \"packaged_food\"], description: \"Optional product category checklist\" },\n      language: { type: \"string\", enum: [\"en\", \"hi\", \"gu\"], description: \"Optional plain-language output locale (default: en)\" }\n    }\n  };\n  const errors = [];\n  const details = {};\n  const allowedCategories = [\"auto\", \"electronics\", \"cosmetics\", \"packaged_food\"];\n  const allowedLanguages = [\"en\", \"hi\", \"gu\"];\n  const allowedFeatures = [\"conflict_alerts\", \"evidence_compare\", \"claim_verifier\", \"source_fact_sheet\"];\n\n  if (body.language !== undefined && allowedLanguages.indexOf(String(body.language).toLowerCase()) === -1) {\n    errors.push('Field \"language\" must be one of: ' + allowedLanguages.join(\", \") + '.');\n    details.language = \"Unsupported language\";\n  }\n\n  const hasFeatureField = body.feature !== undefined && body.feature !== null && String(body.feature).trim() !== \"\";\n  if (hasFeatureField) {\n    const feature = String(body.feature).trim().toLowerCase();\n    if (allowedFeatures.indexOf(feature) === -1) {\n      errors.push('Field \"feature\" must be one of: ' + allowedFeatures.join(\", \") + '.');\n      details.feature = \"Unsupported feature\";\n    } else if (feature === \"evidence_compare\") {\n      if (!Array.isArray(body.static_products) || body.static_products.length < 2 || body.static_products.length > 3) {\n        errors.push('Field \"static_products\" must be an array of 2 to 3 product objects for evidence_compare.');\n        details.static_products = \"Expected 2 to 3 static product objects\";\n      } else {\n        body.static_products.forEach((entry, idx) => {\n          if (!entry || typeof entry !== \"object\" || typeof entry.canonical_name !== \"string\" || !entry.canonical_name.trim() || (!entry.fact_sheet && !entry.trust_score)) {\n            errors.push('static_products[' + idx + '] must be an object with canonical_name and fact_sheet/trust_score.');\n            details['static_products[' + idx + ']'] = \"Invalid static product record\";\n          }\n        });\n      }\n    } else {\n      const sp = body.static_product;\n      if (!sp || typeof sp !== \"object\" || Array.isArray(sp) || typeof sp.canonical_name !== \"string\" || !sp.canonical_name.trim() || !sp.fact_sheet || typeof sp.fact_sheet !== \"object\") {\n        errors.push('Field \"static_product\" must be a product object with canonical_name and fact_sheet.');\n        details.static_product = \"Missing or invalid static_product record\";\n      }\n    }\n\n    if (errors.length > 0) {\n      return {\n        valid: false,\n        isStaticFeature: true,\n        feature,\n        validationError: \"Validation failed (\" + errors.length + \" issue(s)): \" + errors.join(\" | \"),\n        details,\n        requiredSchema: REQUIRED_SCHEMA,\n        requestId: $execution.id\n      };\n    }\n\n    return {\n      valid: true,\n      isStaticFeature: true,\n      feature,\n      validationError: null,\n      details: {},\n      requiredSchema: REQUIRED_SCHEMA,\n      requestId: $execution.id\n    };\n  }\n\n  const hasSingleProduct = typeof body.product === \"string\" && body.product.trim().length >= 2;\n  const hasSingleUrl = typeof body.url === \"string\" && /^https?:\\/\\/\\S+/i.test(body.url.trim());\n  const hasSingleBarcode = (typeof body.barcode === \"string\" || typeof body.barcode === \"number\") && /^\\d{6,14}$/.test(String(body.barcode).trim());\n  const hasImageBase64 = typeof body.image_base64 === \"string\" && body.image_base64.trim().length >= 100 && body.image_base64.length <= 6000000;\n  const hasProductsArray = Array.isArray(body.products) && body.products.length > 0;\n\n  if (!hasSingleProduct && !hasSingleUrl && !hasSingleBarcode && !hasImageBase64 && !hasProductsArray) {\n    errors.push('Provide one of: \"product\" (string, min 2 chars), \"url\" (http/https URL), \"barcode\" (6-14 digits), \"image_base64\" (uploaded photo), \"products\" (non-empty array, max 3), or \"feature\" with static website data.');\n    details.input = \"Missing valid product identifier\";\n  }\n\n  if (body.url !== undefined && !hasSingleUrl) {\n    errors.push('Field \"url\" must be a valid http:// or https:// URL.');\n    details.url = \"Invalid URL format\";\n  }\n\n  if (body.barcode !== undefined && !hasSingleBarcode) {\n    errors.push('Field \"barcode\" must be 6-14 numeric digits.');\n    details.barcode = \"Invalid barcode format\";\n  }\n\n  if (body.image_base64 !== undefined && !hasImageBase64) {\n    errors.push('Field \"image_base64\" must be a valid base64 image string under ~4 MB.');\n    details.image_base64 = \"Invalid or oversized image payload\";\n  }\n\n  if (body.products !== undefined) {\n    if (!Array.isArray(body.products) || body.products.length === 0) {\n      errors.push('Field \"products\" must be a non-empty array.');\n      details.products = \"Must contain 1 to 3 items\";\n    } else if (body.products.length > 3) {\n      errors.push('Field \"products\" supports at most 3 products per comparison request.');\n      details.products = \"Maximum 3 products exceeded\";\n    } else {\n      body.products.forEach((entry, idx) => {\n        if (typeof entry === \"string\") {\n          if (entry.trim().length < 2) {\n            errors.push('products[' + idx + '] must be at least 2 characters.');\n            details['products[' + idx + ']'] = \"Too short\";\n          }\n        } else if (entry && typeof entry === \"object\") {\n          const okP = typeof entry.product === \"string\" && entry.product.trim().length >= 2;\n          const okU = typeof entry.url === \"string\" && /^https?:\\/\\/\\S+/i.test(entry.url.trim());\n          const okB = (typeof entry.barcode === \"string\" || typeof entry.barcode === \"number\") && /^\\d{6,14}$/.test(String(entry.barcode).trim());\n          if (!okP && !okU && !okB) {\n            errors.push('products[' + idx + '] must include a valid \"product\", \"url\", or \"barcode\".');\n            details['products[' + idx + ']'] = \"Missing valid identifier\";\n          }\n          if (entry.category !== undefined && allowedCategories.indexOf(String(entry.category).toLowerCase()) === -1) {\n            errors.push('products[' + idx + '].category must be one of: ' + allowedCategories.join(\", \"));\n            details['products[' + idx + '].category'] = \"Unsupported category\";\n          }\n        } else {\n          errors.push('products[' + idx + '] must be a string or object.');\n          details['products[' + idx + ']'] = \"Invalid item type\";\n        }\n      });\n    }\n  }\n\n  if (body.category !== undefined && allowedCategories.indexOf(String(body.category).toLowerCase()) === -1) {\n    errors.push('Field \"category\" must be one of: ' + allowedCategories.join(\", \") + '.');\n    details.category = \"Unsupported category\";\n  }\n\n  if (errors.length > 0) {\n    return {\n      valid: false,\n      isStaticFeature: false,\n      feature: null,\n      validationError: \"Validation failed (\" + errors.length + \" issue(s)): \" + errors.join(\" | \"),\n      details,\n      requiredSchema: REQUIRED_SCHEMA,\n      requestId: $execution.id\n    };\n  }\n\n  return {\n    valid: true,\n    isStaticFeature: false,\n    feature: null,\n    validationError: null,\n    details: {},\n    requiredSchema: REQUIRED_SCHEMA,\n    requestId: $execution.id\n  };\n})() }}",
               "type": "object"
             }
           ]
@@ -69,7 +69,7 @@
       "notes": "Set IIFE schema validator pattern. Emits { valid, validationError, details, requiredSchema, requestId }."
     },
     {
-      "id": "a3339130-fcc4-4a74-ab54-abf8b16de7d0",
+      "id": "ac1b354e-0b91-49bb-b6a9-8ca55b25bf96",
       "name": "Is Request Valid?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -86,7 +86,7 @@
           },
           "conditions": [
             {
-              "id": "198ea909-74c1-400e-825c-88ad082f0073",
+              "id": "2db47e56-e970-49e1-ad61-d70255905a79",
               "leftValue": "={{ $('Validate Request Payload').item.json.validation.valid }}",
               "rightValue": true,
               "operator": {
@@ -104,7 +104,7 @@
       }
     },
     {
-      "id": "026a4bba-99f6-45c9-8839-4d50fe1efd6f",
+      "id": "c15b1c90-6bc1-476f-8559-388aae869fb9",
       "name": "Is Static Feature Request?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -121,7 +121,7 @@
           },
           "conditions": [
             {
-              "id": "5b121bf7-8ed5-4d31-978c-aa3bbb8426d1",
+              "id": "112e4eb0-e02e-4678-bcdc-889fc0c0650e",
               "leftValue": "={{ $('Validate Request Payload').item.json.validation.isStaticFeature }}",
               "rightValue": true,
               "operator": {
@@ -140,7 +140,7 @@
       "notes": "Routes static UI feature checks (conflict_alerts, evidence_compare, claim_verifier, source_fact_sheet) to deterministic n8n audit without spending external API quota."
     },
     {
-      "id": "c2d85210-b2e6-4598-805a-f8b1f041998a",
+      "id": "00d640c1-d0ab-47a5-8b29-c6c42f3d5c06",
       "name": "Process Static Feature Audit",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -157,7 +157,7 @@
       "notes": "Executes deterministic ProofCart audits (Conflict Alerts, Evidence Compare, Claim Verifier, Source Fact Sheet) inside n8n on website static data without consuming SerpAPI/Firecrawl quota."
     },
     {
-      "id": "8f92dfc6-e6cc-4626-b561-42e6e55205ce",
+      "id": "fdc63efe-b570-46a8-b1de-6f91011578bd",
       "name": "Respond 400 Validation Error",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -186,7 +186,7 @@
       }
     },
     {
-      "id": "6da4935a-fe91-41f6-987f-0e9c0d48bf72",
+      "id": "6d0d9519-13d5-493e-80ca-f11c6bcb1d38",
       "name": "Expand Product Inputs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -197,12 +197,12 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const body = $('Receive Product Check').first().json.body ?? {};\nconst validation = $('Validate Request Payload').first().json.validation ?? {};\nconst defaultCategory = String(body.category || 'auto').toLowerCase();\nconst language = String(body.language || 'en').toLowerCase();\nconst requestId = validation.requestId || String(Date.now());\n\nfunction stripTrackingParams(rawUrl) {\n  try {\n    const u = new URL(rawUrl);\n    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'tag', 'gclid', 'fbclid'].forEach(k => u.searchParams.delete(k));\n    return u.toString();\n  } catch (e) {\n    return rawUrl.trim();\n  }\n}\n\nfunction extractUrlHint(rawUrl) {\n  try {\n    const u = new URL(rawUrl);\n    const parts = u.pathname.split('/').filter(Boolean)\n      .filter(p => !/^(dp|gp|product|p|pd|itm|ref=.*)$/i.test(p) && !/^B0[A-Z0-9]{8}$/i.test(p));\n    return parts.join(' ').replace(/[-_]+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 140);\n  } catch (e) {\n    return '';\n  }\n}\n\nfunction normalizeEntry(entry, idx, total) {\n  let raw = '';\n  let inputType = 'text';\n  let requestedCategory = defaultCategory;\n\n  if (typeof entry === 'string') {\n    raw = entry.trim();\n  } else if (entry && typeof entry === 'object') {\n    if (entry.url) raw = String(entry.url).trim();\n    else if (entry.barcode !== undefined && entry.barcode !== null) raw = String(entry.barcode).trim();\n    else raw = String(entry.product || '').trim();\n    if (entry.category) requestedCategory = String(entry.category).toLowerCase();\n  }\n\n  let cleanInput = raw.replace(/\\s+/g, ' ').trim();\n  let urlSlugHint = '';\n  if (/^https?:\\/\\/\\S+/i.test(cleanInput)) {\n    inputType = 'url';\n    cleanInput = stripTrackingParams(cleanInput);\n    urlSlugHint = extractUrlHint(cleanInput);\n  } else if (/^\\d{6,14}$/.test(cleanInput)) {\n    inputType = 'barcode';\n  } else {\n    inputType = 'text';\n    cleanInput = cleanInput.replace(/[^\\w\\s.+&/'-]/g, ' ').replace(/\\s+/g, ' ').trim();\n  }\n\n  return {\n    json: {\n      product_index: idx,\n      total_products: total,\n      is_comparison: total > 1,\n      input_type: inputType,\n      raw_input: raw,\n      clean_input: cleanInput,\n      url_slug_hint: urlSlugHint,\n      requested_category: requestedCategory,\n      language,\n      request_id: requestId,\n    },\n  };\n}\n\nconst rawList = Array.isArray(body.products) && body.products.length > 0\n  ? body.products.slice(0, 3)\n  : [body.url ? { url: body.url } : (body.barcode !== undefined ? { barcode: body.barcode } : { product: body.product })];\n\nreturn rawList.map((entry, idx) => normalizeEntry(entry, idx, rawList.length));"
+        "jsCode": "const body = $('Receive Product Check').first().json.body ?? {};\nconst validation = $('Validate Request Payload').first().json.validation ?? {};\nconst defaultCategory = String(body.category || 'auto').toLowerCase();\nconst language = String(body.language || 'en').toLowerCase();\nconst requestId = validation.requestId || String(Date.now());\n\nfunction stripTrackingParams(rawUrl) {\n  try {\n    const u = new URL(rawUrl);\n    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'tag', 'gclid', 'fbclid'].forEach(k => u.searchParams.delete(k));\n    return u.toString();\n  } catch (e) {\n    return rawUrl.trim();\n  }\n}\n\nfunction extractUrlHint(rawUrl) {\n  try {\n    const u = new URL(rawUrl);\n    const parts = u.pathname.split('/').filter(Boolean)\n      .filter(p => !/^(dp|gp|product|p|pd|itm|ref=.*)$/i.test(p) && !/^B0[A-Z0-9]{8}$/i.test(p));\n    return parts.join(' ').replace(/[-_]+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 140);\n  } catch (e) {\n    return '';\n  }\n}\n\nif (typeof body.image_base64 === 'string' && body.image_base64.trim().length >= 100) {\n  const rawImg = body.image_base64.trim();\n  let mimeType = String(body.image_mime || 'image/jpeg').toLowerCase();\n  let b64 = rawImg;\n  const dataUrlMatch = rawImg.match(/^data:(image\\/[a-z0-9.+-]+);base64,([\\s\\S]+)$/i);\n  if (dataUrlMatch) {\n    mimeType = dataUrlMatch[1].toLowerCase();\n    b64 = dataUrlMatch[2].replace(/\\s+/g, '');\n  } else {\n    b64 = rawImg.replace(/\\s+/g, '');\n  }\n  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {\n    mimeType = 'image/jpeg';\n  }\n  const ext = mimeType === 'image/png' ? 'png' : (mimeType === 'image/webp' ? 'webp' : 'jpg');\n  const hint = typeof body.product_hint === 'string' ? body.product_hint.trim().slice(0, 180) : '';\n\n  return [{\n    json: {\n      product_index: 0,\n      total_products: 1,\n      is_comparison: false,\n      input_type: 'image',\n      raw_input: hint || 'Uploaded product image',\n      clean_input: hint,\n      url_slug_hint: '',\n      requested_category: defaultCategory,\n      language,\n      request_id: requestId,\n    },\n    binary: {\n      data: {\n        data: b64,\n        mimeType,\n        fileName: 'product.' + ext,\n        fileExtension: ext,\n      },\n    },\n  }];\n}\n\nfunction normalizeEntry(entry, idx, total) {\n  let raw = '';\n  let inputType = 'text';\n  let requestedCategory = defaultCategory;\n\n  if (typeof entry === 'string') {\n    raw = entry.trim();\n  } else if (entry && typeof entry === 'object') {\n    if (entry.url) raw = String(entry.url).trim();\n    else if (entry.barcode !== undefined && entry.barcode !== null) raw = String(entry.barcode).trim();\n    else raw = String(entry.product || '').trim();\n    if (entry.category) requestedCategory = String(entry.category).toLowerCase();\n  }\n\n  let cleanInput = raw.replace(/\\s+/g, ' ').trim();\n  let urlSlugHint = '';\n  if (/^https?:\\/\\/\\S+/i.test(cleanInput)) {\n    inputType = 'url';\n    cleanInput = stripTrackingParams(cleanInput);\n    urlSlugHint = extractUrlHint(cleanInput);\n  } else if (/^\\d{6,14}$/.test(cleanInput)) {\n    inputType = 'barcode';\n  } else {\n    inputType = 'text';\n    cleanInput = cleanInput.replace(/[^\\w\\s.+&/'-]/g, ' ').replace(/\\s+/g, ' ').trim();\n  }\n\n  return {\n    json: {\n      product_index: idx,\n      total_products: total,\n      is_comparison: total > 1,\n      input_type: inputType,\n      raw_input: raw,\n      clean_input: cleanInput,\n      url_slug_hint: urlSlugHint,\n      requested_category: requestedCategory,\n      language,\n      request_id: requestId,\n    },\n  };\n}\n\nconst rawList = Array.isArray(body.products) && body.products.length > 0\n  ? body.products.slice(0, 3)\n  : [body.url ? { url: body.url } : (body.barcode !== undefined ? { barcode: body.barcode } : { product: body.product })];\n\nreturn rawList.map((entry, idx) => normalizeEntry(entry, idx, rawList.length));"
       },
       "notes": "Normalizes single or up to 3 comparison inputs, detects input_type (url/barcode/text), strips tracking query params."
     },
     {
-      "id": "f3a45262-ece5-4b92-a499-ec47c5cf068f",
+      "id": "102df2e7-13e3-40f0-8225-08d4e8a575b0",
       "name": "Route by Input Type",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
@@ -225,7 +225,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "a51f0236-4fbd-4584-b10e-21584ff68af0",
+                    "id": "d4f1e1d9-3cdb-43b1-91cd-4e420ec96bba",
                     "leftValue": "={{ $json.input_type }}",
                     "rightValue": "url",
                     "operator": {
@@ -248,7 +248,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "980713e8-e244-458a-ab33-b237de2031e1",
+                    "id": "f2cb95af-c835-4bc9-8a9a-2097e99fe43c",
                     "leftValue": "={{ $json.input_type }}",
                     "rightValue": "barcode",
                     "operator": {
@@ -271,9 +271,32 @@
                 },
                 "conditions": [
                   {
-                    "id": "50e019b4-6047-4158-9831-9b119c73da17",
+                    "id": "5f15b472-a2d6-404b-a13e-2ea598ec479d",
                     "leftValue": "={{ $json.input_type }}",
                     "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "Image",
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "90d9bf8d-051e-41ac-9c9a-cb8d7e4a72ac",
+                    "leftValue": "={{ $json.input_type }}",
+                    "rightValue": "image",
                     "operator": {
                       "type": "string",
                       "operation": "equals"
@@ -295,7 +318,7 @@
       }
     },
     {
-      "id": "e6b8f81d-d58b-4951-ad08-c0a704052590",
+      "id": "fbe77e52-9524-4d38-961d-58371181dac8",
       "name": "Scrape Submitted URL",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -329,7 +352,7 @@
       "notes": "Scrapes user-supplied product URL via Firecrawl. Falls back to URL slug hint if scrape fails."
     },
     {
-      "id": "5b83faa5-1443-465a-aae2-d8641f9447b7",
+      "id": "3be7ecd0-b1d5-4ec4-a4fd-8e0f9a976afb",
       "name": "Lookup Barcode API",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -352,7 +375,40 @@
       "notes": "Free Open Food Facts barcode lookup (no credentials needed)."
     },
     {
-      "id": "3eb883b9-89c2-4855-b881-440a4eb0cc0a",
+      "id": "521fe659-a309-4fd3-b769-d2115485190f",
+      "name": "Analyze Product Image",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        1200,
+        500
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "Inspect this product image carefully. List the exact brand, product name, model/variant, pack size/quantity, category (electronics/cosmetics/packaged_food), visible specifications or ingredients, certifications (BIS/FSSAI/ISI/CE/BEE), and marketing claims printed on the product or label. Keep it concise and factual.",
+        "hasOutputParser": false,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are a careful product label reader for ProofCart. Only report text, numbers, claims, and identifiers actually visible in the image. Never invent missing specs or prices."
+            },
+            {
+              "type": "HumanMessagePromptTemplate",
+              "messageType": "imageBinary",
+              "binaryImageDataKey": "data",
+              "imageDetail": "high"
+            }
+          ]
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "notes": "Reads uploaded binary product photo via Gemini Vision (reusing Gateway-backed Gemini Model Deterministic)."
+    },
+    {
+      "id": "67fd3974-4b39-475f-8dfa-20b6210baa37",
       "name": "Merge Resolved Inputs",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
@@ -362,11 +418,11 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 4
+        "numberInputs": 5
       }
     },
     {
-      "id": "2751ffd2-c80b-4768-a719-419794978de9",
+      "id": "5de91df6-6abf-4bf8-8937-c38450b28fb6",
       "name": "Prepare Seed Context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -377,12 +433,12 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const allInputs = $('Expand Product Inputs').all().map(i => i.json);\nconst urlInputs = allInputs.filter(i => i.input_type === 'url');\nconst barcodeInputs = allInputs.filter(i => i.input_type === 'barcode');\n\nlet urlResponses = [];\ntry {\n  urlResponses = $('Scrape Submitted URL').all().map(i => i.json);\n} catch (e) {\n  urlResponses = [];\n}\n\nlet barcodeResponses = [];\ntry {\n  barcodeResponses = $('Lookup Barcode API').all().map(i => i.json);\n} catch (e) {\n  barcodeResponses = [];\n}\n\nconst seedByIndex = new Map();\n\nfor (const inp of allInputs) {\n  seedByIndex.set(inp.product_index, {\n    ...inp,\n    seed_text: inp.clean_input,\n    seed_url: inp.input_type === 'url' ? inp.clean_input : '',\n    seed_barcode: inp.input_type === 'barcode' ? inp.clean_input : '',\n    seed_markdown: '',\n    seed_source_status: inp.input_type === 'text' ? 'direct_text' : 'pending',\n    barcode_product: null,\n  });\n}\n\nurlInputs.forEach((inp, idx) => {\n  const resp = urlResponses[idx] || {};\n  const target = seedByIndex.get(inp.product_index);\n  if (!target) return;\n  if (resp.error || !resp.data) {\n    target.seed_source_status = 'url_scrape_failed';\n    target.seed_text = inp.url_slug_hint || inp.clean_input;\n  } else {\n    const title = resp.data?.metadata?.title || '';\n    const md = String(resp.data?.markdown || '').slice(0, 6000);\n    target.seed_source_status = 'url_scraped';\n    target.seed_markdown = md;\n    target.seed_text = [title, inp.url_slug_hint, md.slice(0, 800)].filter(Boolean).join('\\n');\n  }\n});\n\nbarcodeInputs.forEach((inp, idx) => {\n  const resp = barcodeResponses[idx] || {};\n  const target = seedByIndex.get(inp.product_index);\n  if (!target) return;\n  if (resp.error || resp.status !== 1 || !resp.product) {\n    target.seed_source_status = resp.error ? 'barcode_lookup_failed' : 'barcode_not_found';\n    target.seed_text = 'barcode ' + inp.clean_input;\n  } else {\n    const p = resp.product;\n    target.seed_source_status = 'barcode_found';\n    target.barcode_product = {\n      product_name: p.product_name || '',\n      brands: p.brands || '',\n      categories: p.categories || '',\n      quantity: p.quantity || '',\n      ingredients_text: p.ingredients_text || '',\n      allergens_tags: Array.isArray(p.allergens_tags) ? p.allergens_tags : [],\n      labels: p.labels || '',\n      nutriments: p.nutriments || {},\n      last_modified_t: p.last_modified_t || null,\n      url: p.url || ('https://world.openfoodfacts.org/product/' + inp.clean_input),\n    };\n    target.seed_text = [p.brands, p.product_name, p.quantity, p.categories].filter(Boolean).join(' ').trim() || ('barcode ' + inp.clean_input);\n  }\n});\n\nreturn Array.from(seedByIndex.values())\n  .sort((a, b) => a.product_index - b.product_index)\n  .map(json => ({ json }));"
+        "jsCode": "const allInputs = $('Expand Product Inputs').all().map(i => i.json);\nconst urlInputs = allInputs.filter(i => i.input_type === 'url');\nconst barcodeInputs = allInputs.filter(i => i.input_type === 'barcode');\nconst imageInputs = allInputs.filter(i => i.input_type === 'image');\n\nlet urlResponses = [];\ntry {\n  urlResponses = $('Scrape Submitted URL').all().map(i => i.json);\n} catch (e) {\n  urlResponses = [];\n}\n\nlet barcodeResponses = [];\ntry {\n  barcodeResponses = $('Lookup Barcode API').all().map(i => i.json);\n} catch (e) {\n  barcodeResponses = [];\n}\n\nlet imageResponses = [];\ntry {\n  imageResponses = $('Analyze Product Image').all().map(i => i.json);\n} catch (e) {\n  imageResponses = [];\n}\n\nconst seedByIndex = new Map();\n\nfor (const inp of allInputs) {\n  seedByIndex.set(inp.product_index, {\n    ...inp,\n    seed_text: inp.clean_input,\n    seed_url: inp.input_type === 'url' ? inp.clean_input : '',\n    seed_barcode: inp.input_type === 'barcode' ? inp.clean_input : '',\n    seed_markdown: '',\n    seed_source_status: inp.input_type === 'text' ? 'direct_text' : 'pending',\n    barcode_product: null,\n    vision_summary: '',\n  });\n}\n\nurlInputs.forEach((inp, idx) => {\n  const resp = urlResponses[idx] || {};\n  const target = seedByIndex.get(inp.product_index);\n  if (!target) return;\n  if (resp.error || !resp.data) {\n    target.seed_source_status = 'url_scrape_failed';\n    target.seed_text = inp.url_slug_hint || inp.clean_input;\n  } else {\n    const title = resp.data?.metadata?.title || '';\n    const md = String(resp.data?.markdown || '').slice(0, 6000);\n    target.seed_source_status = 'url_scraped';\n    target.seed_markdown = md;\n    target.seed_text = [title, inp.url_slug_hint, md.slice(0, 800)].filter(Boolean).join('\\n');\n  }\n});\n\nbarcodeInputs.forEach((inp, idx) => {\n  const resp = barcodeResponses[idx] || {};\n  const target = seedByIndex.get(inp.product_index);\n  if (!target) return;\n  if (resp.error || resp.status !== 1 || !resp.product) {\n    target.seed_source_status = resp.error ? 'barcode_lookup_failed' : 'barcode_not_found';\n    target.seed_text = 'barcode ' + inp.clean_input;\n  } else {\n    const p = resp.product;\n    target.seed_source_status = 'barcode_found';\n    target.barcode_product = {\n      product_name: p.product_name || '',\n      brands: p.brands || '',\n      categories: p.categories || '',\n      quantity: p.quantity || '',\n      ingredients_text: p.ingredients_text || '',\n      allergens_tags: Array.isArray(p.allergens_tags) ? p.allergens_tags : [],\n      labels: p.labels || '',\n      nutriments: p.nutriments || {},\n      last_modified_t: p.last_modified_t || null,\n      url: p.url || ('https://world.openfoodfacts.org/product/' + inp.clean_input),\n    };\n    target.seed_text = [p.brands, p.product_name, p.quantity, p.categories].filter(Boolean).join(' ').trim() || ('barcode ' + inp.clean_input);\n  }\n});\n\nimageInputs.forEach((inp, idx) => {\n  const resp = imageResponses[idx] || {};\n  const target = seedByIndex.get(inp.product_index);\n  if (!target) return;\n  const visionText = String(resp.text || resp.output || '').trim();\n  if (!visionText || resp.error) {\n    target.seed_source_status = 'image_analysis_failed';\n    target.seed_text = inp.clean_input || 'unidentified product image';\n  } else {\n    target.seed_source_status = 'image_analyzed';\n    target.vision_summary = visionText.slice(0, 2000);\n    target.seed_text = [inp.clean_input ? 'User hint: ' + inp.clean_input : '', visionText.slice(0, 1500)].filter(Boolean).join('\\n');\n  }\n});\n\nreturn Array.from(seedByIndex.values())\n  .sort((a, b) => a.product_index - b.product_index)\n  .map(json => ({ json }));"
       },
       "notes": "Pairs URL/barcode API responses deterministically back to product_index, even in mixed comparison requests."
     },
     {
-      "id": "e0c9183b-bb9d-4fd6-92e1-621434404e49",
+      "id": "5c879c2f-bea2-49e8-8492-101e298d3a04",
       "name": "Identity Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -399,7 +455,7 @@
       }
     },
     {
-      "id": "45d2162a-446f-404a-a895-7fef8ed6b202",
+      "id": "8153ea0e-90f9-40e6-872b-47ede08617be",
       "name": "Resolve Product Identity",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -427,7 +483,7 @@
       "notes": "Cleans messy input (e.g. \"boat airdopes 141 black\") into brand, model, variant, category, and 3 targeted search queries."
     },
     {
-      "id": "de244a88-c066-4f85-8d20-2e1855211977",
+      "id": "11a0cdd5-27d3-49a8-b10a-fcdc79beb147",
       "name": "Normalize Resolved Product",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -443,7 +499,7 @@
       "notes": "Re-attaches original product_index and seed data to LLM output before parallel collection."
     },
     {
-      "id": "233cba06-1de8-4c80-a39d-795dcd04f09a",
+      "id": "64ba28c6-e796-442c-9eea-b980549bf1b2",
       "name": "Fetch Marketplace Search (SerpAPI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -498,7 +554,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "e378c7df-5566-447b-9cc5-1d353d0062cf",
+      "id": "dec653d0-5a7d-400e-8a15-b257c31e631c",
       "name": "Is Food Category?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -516,7 +572,7 @@
           },
           "conditions": [
             {
-              "id": "192880d4-224e-48e9-a6c2-38e6f689d5b0",
+              "id": "0e7f696d-2645-4590-909c-6259553991ce",
               "leftValue": "={{ $json.category }}",
               "rightValue": "packaged_food",
               "operator": {
@@ -525,7 +581,7 @@
               }
             },
             {
-              "id": "96c5802d-2823-464f-84e5-94804e1a9957",
+              "id": "5d6d98d7-2f23-40c4-b1d0-adcaab648699",
               "leftValue": "={{ $json.seed_source_status }}",
               "rightValue": "barcode_found",
               "operator": {
@@ -544,7 +600,7 @@
       "notes": "Skips slow Open Food Facts HTTP call on non-food searches (saves 1-3s per product)."
     },
     {
-      "id": "1e2c055a-8c8a-4af9-978d-e812e3aeea52",
+      "id": "1c9fed9f-a6c7-48e7-856b-82943beb820e",
       "name": "Is Cosmetics Category?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -562,7 +618,7 @@
           },
           "conditions": [
             {
-              "id": "a320f248-4dd6-4f45-b086-2274c5f9d4e4",
+              "id": "cb24d653-d947-4ada-b97e-cdd20f6353cd",
               "leftValue": "={{ $json.category }}",
               "rightValue": "cosmetics",
               "operator": {
@@ -581,7 +637,7 @@
       "notes": "Skips slow Open Beauty Facts HTTP call on non-cosmetics searches (saves 1-3s per product)."
     },
     {
-      "id": "da323d27-1eb1-45b5-8a82-7adf6b24de33",
+      "id": "228cd6cb-0152-4362-8b78-03ecbd59edca",
       "name": "Fetch Open Food Facts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -629,7 +685,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "262289a4-4758-4e5f-a318-e5a589155467",
+      "id": "7636045f-418b-4417-ae80-aa54ae8817d7",
       "name": "Fetch Open Beauty Facts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -677,7 +733,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "ff6d3f93-6743-49fd-9ffd-ae9dbf724fbb",
+      "id": "2f665490-0e4f-47c8-8031-61aa80d79a06",
       "name": "Fetch Manufacturer & Reg Search (SerpAPI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -732,7 +788,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "28d9fac2-c079-47ba-964a-e340bc559068",
+      "id": "c4e42ace-d49f-4e8a-bc26-2d5a6079ffcb",
       "name": "Fetch Community Reviews (SerpAPI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -787,7 +843,61 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "b90df0f8-beba-486e-8cca-cb6542b6c5a9",
+      "id": "bc45031e-008d-4ae0-b8b4-7bc8f5303f26",
+      "name": "Fetch Price Comparison (SerpAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        800
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://serpapi.com/search.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_shopping"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.search_query }}"
+            },
+            {
+              "name": "gl",
+              "value": "in"
+            },
+            {
+              "name": "hl",
+              "value": "en"
+            },
+            {
+              "name": "num",
+              "value": "10"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 6000
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "REPLACE_ME",
+          "name": "SerpAPI Key"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "notes": "Fetches cross-site price comparison listings via SerpAPI Google Shopping (India locale)."
+    },
+    {
+      "id": "eed85a7a-4a3f-4a24-9b78-50d09f31654a",
       "name": "Merge Collected Sources",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
@@ -797,11 +907,11 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 7
+        "numberInputs": 8
       }
     },
     {
-      "id": "c90ae29d-3255-4592-962f-38e1c75a7a4e",
+      "id": "39ae4e30-2cab-4158-b10e-8807ba242ad5",
       "name": "Build Source Bundle",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -812,12 +922,12 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const products = $('Normalize Resolved Product').all().map(i => i.json);\nconst scrapedAt = new Date().toISOString();\n\nfunction safeAll(nodeName) {\n  try {\n    return $(nodeName).all().map(i => i.json);\n  } catch (e) {\n    return [];\n  }\n}\n\nconst marketRes = safeAll('Fetch Marketplace Search (SerpAPI)');\nconst offRes = safeAll('Fetch Open Food Facts');\nconst obfRes = safeAll('Fetch Open Beauty Facts');\nconst mfgRes = safeAll('Fetch Manufacturer & Reg Search (SerpAPI)');\nconst revRes = safeAll('Fetch Community Reviews (SerpAPI)');\nlet offCursor = 0;\nlet obfCursor = 0;\n\nfunction tokenize(text) {\n  return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2);\n}\n\nfunction isOpenDbMatch(candidate, product) {\n  const cTokens = new Set(tokenize((candidate.brands || '') + ' ' + (candidate.product_name || '')));\n  const pTokens = tokenize(product.brand + ' ' + product.model + ' ' + product.canonical_name);\n  if (pTokens.length === 0) return false;\n  let hits = 0;\n  for (const t of new Set(pTokens)) {\n    if (cTokens.has(t)) hits += 1;\n  }\n  return hits >= Math.min(2, pTokens.length);\n}\n\nfunction pickHost(rawUrl) {\n  try { return new URL(rawUrl).hostname.replace(/^www\\./i, '').toLowerCase(); }\n  catch (e) { return ''; }\n}\n\nfunction classifySerpSource(rawUrl, fallbackType) {\n  const h = pickHost(rawUrl);\n  if (/amazon\\.|flipkart\\.|nykaa\\.|myntra\\.|meesho\\.|bigbasket\\.|blinkit\\.|croma\\.|reliancedigital\\./.test(h)) return 'marketplace';\n  if (/gsmarena\\.|rtings\\.|wirecutter\\.|gadgets360\\.|91mobiles\\./.test(h)) return 'review_site';\n  if (/reddit\\.|youtube\\.|youtu\\.be/.test(h)) return 'community_review';\n  if (/bis\\.gov\\.in|fssai\\.gov\\.in|cdsco\\.gov\\.in|cosmeticinfo|ewg\\.org/.test(h)) return 'regulatory';\n  return fallbackType;\n}\n\nfunction mapOrganic(resp, sourceKey, fallbackType) {\n  if (!resp || resp.error) return { status: 'failed', error: (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed', entries: [] };\n  const organic = Array.isArray(resp.organic_results) ? resp.organic_results : [];\n  if (organic.length === 0) return { status: 'no_match', error: null, entries: [] };\n  const entries = organic.slice(0, 6).map(r => ({\n    source_key: sourceKey,\n    source_type: classifySerpSource(r.link, fallbackType),\n    title: r.title || '',\n    url: r.link || '',\n    snippet: r.snippet || '',\n    date: r.date || '',\n    price_hint: r.rich_snippet?.top?.detected_extensions?.price || '',\n    scraped_at: scrapedAt,\n  }));\n  return { status: 'ok', error: null, entries };\n}\n\nfunction mapOpenDb(resp, sourceKey, sourceType, product, relevantCategory) {\n  if (product.category !== relevantCategory && product.seed_source_status !== 'barcode_found') {\n    return { status: 'not_applicable', error: null, entries: [] };\n  }\n  if (!resp || resp.error) {\n    const rawErr = (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed';\n    return { status: 'failed', error: rawErr.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240), entries: [] };\n  }\n  const list = Array.isArray(resp.products) ? resp.products : [];\n  const matched = list.filter(item => isOpenDbMatch(item, product));\n  if (matched.length === 0) return { status: 'no_match', error: null, entries: [] };\n  const entries = matched.slice(0, 2).map(p => ({\n    source_key: sourceKey,\n    source_type: sourceType,\n    title: [p.brands, p.product_name].filter(Boolean).join(' - '),\n    url: p.url || '',\n    snippet: [\n      p.quantity ? 'Quantity: ' + p.quantity : '',\n      p.ingredients_text ? 'Ingredients: ' + p.ingredients_text.slice(0, 1200) : '',\n      Array.isArray(p.allergens_tags) && p.allergens_tags.length ? 'Allergens: ' + p.allergens_tags.join(', ') : '',\n      p.labels ? 'Labels/Certs: ' + p.labels : '',\n      p.nutriments && Object.keys(p.nutriments).length ? 'Nutriments: ' + JSON.stringify(p.nutriments).slice(0, 600) : '',\n      p.nutrition_grades ? 'Nutri-Score: ' + p.nutrition_grades : '',\n    ].filter(Boolean).join(' | '),\n    date: p.last_modified_t ? new Date(p.last_modified_t * 1000).toISOString() : '',\n    scraped_at: scrapedAt,\n  }));\n  return { status: 'ok', error: null, entries };\n}\n\nreturn products.map((product, idx) => {\n  const sources = [];\n  const sourceHealth = {};\n\n  if (product.seed_markdown) {\n    sources.push({\n      source_key: 'submitted_url',\n      source_type: classifySerpSource(product.seed_url, 'manufacturer'),\n      title: 'Submitted Product URL',\n      url: product.seed_url,\n      snippet: product.seed_markdown.slice(0, 5000),\n      date: '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.submitted_url = { status: 'ok', count: 1 };\n  }\n\n  if (product.barcode_product) {\n    const bp = product.barcode_product;\n    sources.push({\n      source_key: 'barcode_open_food_facts',\n      source_type: 'open_food_facts',\n      title: [bp.brands, bp.product_name].filter(Boolean).join(' - '),\n      url: bp.url,\n      snippet: [\n        bp.quantity ? 'Quantity: ' + bp.quantity : '',\n        bp.ingredients_text ? 'Ingredients: ' + bp.ingredients_text.slice(0, 1200) : '',\n        bp.allergens_tags?.length ? 'Allergens: ' + bp.allergens_tags.join(', ') : '',\n        bp.labels ? 'Labels: ' + bp.labels : '',\n        bp.nutriments && Object.keys(bp.nutriments).length ? 'Nutriments: ' + JSON.stringify(bp.nutriments).slice(0, 600) : '',\n      ].filter(Boolean).join(' | '),\n      date: bp.last_modified_t ? new Date(bp.last_modified_t * 1000).toISOString() : '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.barcode_open_food_facts = { status: 'ok', count: 1 };\n  }\n\n  const mkt = mapOrganic(marketRes[idx], 'serpapi_marketplace', 'marketplace');\n  sourceHealth.serpapi_marketplace = { status: mkt.status, count: mkt.entries.length, error: mkt.error };\n  sources.push(...mkt.entries);\n\n  const offInput = (product.category === 'packaged_food' || product.seed_source_status === 'barcode_found')\n    ? offRes[offCursor++]\n    : null;\n  const off = mapOpenDb(offInput, 'open_food_facts', 'open_food_facts', product, 'packaged_food');\n  sourceHealth.open_food_facts = { status: off.status, count: off.entries.length, error: off.error };\n  sources.push(...off.entries);\n\n  const obfInput = product.category === 'cosmetics'\n    ? obfRes[obfCursor++]\n    : null;\n  const obf = mapOpenDb(obfInput, 'open_beauty_facts', 'open_beauty_facts', product, 'cosmetics');\n  sourceHealth.open_beauty_facts = { status: obf.status, count: obf.entries.length, error: obf.error };\n  sources.push(...obf.entries);\n\n  const mfg = mapOrganic(mfgRes[idx], 'serpapi_manufacturer_reg', 'manufacturer');\n  sourceHealth.serpapi_manufacturer_reg = { status: mfg.status, count: mfg.entries.length, error: mfg.error };\n  sources.push(...mfg.entries);\n\n  const rev = mapOrganic(revRes[idx], 'serpapi_reviews', 'review_site');\n  sourceHealth.serpapi_reviews = { status: rev.status, count: rev.entries.length, error: rev.error };\n  sources.push(...rev.entries);\n\n  const brandToken = tokenize(product.brand)[0] || '';\n  let canonicalUrl = '';\n  if (!product.seed_markdown) {\n    const mfgHit = mfg.entries.find(e => e.url && brandToken && pickHost(e.url).includes(brandToken));\n    const anyMfg = mfg.entries.find(e => e.url && !/youtube\\.|reddit\\./.test(pickHost(e.url)));\n    const anyMkt = mkt.entries.find(e => e.url && /amazon\\.|flipkart\\.|nykaa\\./.test(pickHost(e.url)));\n    canonicalUrl = (mfgHit || anyMfg || anyMkt)?.url || '';\n  }\n\n  return {\n    json: {\n      ...product,\n      date_scraped: scrapedAt,\n      sources,\n      source_health: sourceHealth,\n      successful_source_count: Object.values(sourceHealth).filter(s => s.status === 'ok').length,\n      canonical_page_url: canonicalUrl,\n    },\n  };\n});"
+        "jsCode": "const products = $('Normalize Resolved Product').all().map(i => i.json);\nconst scrapedAt = new Date().toISOString();\n\nfunction safeAll(nodeName) {\n  try {\n    return $(nodeName).all().map(i => i.json);\n  } catch (e) {\n    return [];\n  }\n}\n\nconst marketRes = safeAll('Fetch Marketplace Search (SerpAPI)');\nconst offRes = safeAll('Fetch Open Food Facts');\nconst obfRes = safeAll('Fetch Open Beauty Facts');\nconst mfgRes = safeAll('Fetch Manufacturer & Reg Search (SerpAPI)');\nconst revRes = safeAll('Fetch Community Reviews (SerpAPI)');\nconst shopRes = safeAll('Fetch Price Comparison (SerpAPI)');\nlet offCursor = 0;\nlet obfCursor = 0;\n\nfunction tokenize(text) {\n  return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2);\n}\n\nfunction isOpenDbMatch(candidate, product) {\n  const cTokens = new Set(tokenize((candidate.brands || '') + ' ' + (candidate.product_name || '')));\n  const pTokens = tokenize(product.brand + ' ' + product.model + ' ' + product.canonical_name);\n  if (pTokens.length === 0) return false;\n  let hits = 0;\n  for (const t of new Set(pTokens)) {\n    if (cTokens.has(t)) hits += 1;\n  }\n  return hits >= Math.min(2, pTokens.length);\n}\n\nfunction pickHost(rawUrl) {\n  try { return new URL(rawUrl).hostname.replace(/^www\\./i, '').toLowerCase(); }\n  catch (e) { return ''; }\n}\n\nfunction classifySerpSource(rawUrl, fallbackType) {\n  const h = pickHost(rawUrl);\n  if (/amazon\\.|flipkart\\.|nykaa\\.|myntra\\.|meesho\\.|bigbasket\\.|blinkit\\.|croma\\.|reliancedigital\\./.test(h)) return 'marketplace';\n  if (/gsmarena\\.|rtings\\.|wirecutter\\.|gadgets360\\.|91mobiles\\./.test(h)) return 'review_site';\n  if (/reddit\\.|youtube\\.|youtu\\.be/.test(h)) return 'community_review';\n  if (/bis\\.gov\\.in|fssai\\.gov\\.in|cdsco\\.gov\\.in|cosmeticinfo|ewg\\.org/.test(h)) return 'regulatory';\n  return fallbackType;\n}\n\nfunction mapOrganic(resp, sourceKey, fallbackType) {\n  if (!resp || resp.error) return { status: 'failed', error: (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed', entries: [] };\n  const organic = Array.isArray(resp.organic_results) ? resp.organic_results : [];\n  if (organic.length === 0) return { status: 'no_match', error: null, entries: [] };\n  const entries = organic.slice(0, 6).map(r => ({\n    source_key: sourceKey,\n    source_type: classifySerpSource(r.link, fallbackType),\n    title: r.title || '',\n    url: r.link || '',\n    snippet: r.snippet || '',\n    date: r.date || '',\n    price_hint: r.rich_snippet?.top?.detected_extensions?.price || '',\n    scraped_at: scrapedAt,\n  }));\n  return { status: 'ok', error: null, entries };\n}\n\nfunction mapShopping(resp) {\n  if (!resp || resp.error) {\n    return { status: 'failed', error: (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed', offers: [], entries: [] };\n  }\n  const rawList = Array.isArray(resp.shopping_results) ? resp.shopping_results : [];\n  if (rawList.length === 0) return { status: 'no_match', error: null, offers: [], entries: [] };\n  const seen = new Set();\n  const offers = [];\n  for (const r of rawList) {\n    const store = String(r.source || pickHost(r.link || r.product_link || '') || 'Store').trim();\n    const extracted = Number(r.extracted_price);\n    const priceRaw = String(r.price || (Number.isFinite(extracted) ? ('₹' + extracted.toLocaleString('en-IN')) : '')).trim();\n    const link = String(r.link || r.product_link || '').trim();\n    if (!priceRaw && !Number.isFinite(extracted)) continue;\n    const dedupeKey = store.toLowerCase() + '|' + (Number.isFinite(extracted) ? extracted : priceRaw);\n    if (seen.has(dedupeKey)) continue;\n    seen.add(dedupeKey);\n    offers.push({\n      store,\n      title: String(r.title || '').trim(),\n      price_raw: priceRaw,\n      extracted_price: Number.isFinite(extracted) && extracted > 0 ? extracted : null,\n      currency: 'INR',\n      link: /^https?:\\/\\//i.test(link) ? link : '',\n      delivery: String(r.delivery || '').trim(),\n      rating: typeof r.rating === 'number' ? r.rating : null,\n      reviews: typeof r.reviews === 'number' ? r.reviews : null,\n      thumbnail: typeof r.thumbnail === 'string' ? r.thumbnail : '',\n    });\n  }\n  offers.sort((a, b) => (a.extracted_price ?? 1e12) - (b.extracted_price ?? 1e12));\n  const topOffers = offers.slice(0, 10);\n  const entries = topOffers.slice(0, 6).map(o => ({\n    source_key: 'serpapi_shopping',\n    source_type: 'marketplace',\n    title: o.store + ' — ' + o.title,\n    url: o.link,\n    snippet: [\n      o.price_raw ? 'Price: ' + o.price_raw : '',\n      o.store ? 'Store: ' + o.store : '',\n      o.rating ? 'Rating: ' + o.rating + (o.reviews ? ' (' + o.reviews + ' reviews)' : '') : '',\n      o.delivery ? 'Delivery: ' + o.delivery : '',\n    ].filter(Boolean).join(' | '),\n    date: '',\n    price_hint: o.price_raw,\n    scraped_at: scrapedAt,\n  }));\n  return { status: topOffers.length ? 'ok' : 'no_match', error: null, offers: topOffers, entries };\n}\n\nfunction mapOpenDb(resp, sourceKey, sourceType, product, relevantCategory) {\n  if (product.category !== relevantCategory && product.seed_source_status !== 'barcode_found') {\n    return { status: 'not_applicable', error: null, entries: [] };\n  }\n  if (!resp || resp.error) {\n    const rawErr = (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed';\n    return { status: 'failed', error: rawErr.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 240), entries: [] };\n  }\n  const list = Array.isArray(resp.products) ? resp.products : [];\n  const matched = list.filter(item => isOpenDbMatch(item, product));\n  if (matched.length === 0) return { status: 'no_match', error: null, entries: [] };\n  const entries = matched.slice(0, 2).map(p => ({\n    source_key: sourceKey,\n    source_type: sourceType,\n    title: [p.brands, p.product_name].filter(Boolean).join(' - '),\n    url: p.url || '',\n    snippet: [\n      p.quantity ? 'Quantity: ' + p.quantity : '',\n      p.ingredients_text ? 'Ingredients: ' + p.ingredients_text.slice(0, 1200) : '',\n      Array.isArray(p.allergens_tags) && p.allergens_tags.length ? 'Allergens: ' + p.allergens_tags.join(', ') : '',\n      p.labels ? 'Labels/Certs: ' + p.labels : '',\n      p.nutriments && Object.keys(p.nutriments).length ? 'Nutriments: ' + JSON.stringify(p.nutriments).slice(0, 600) : '',\n      p.nutrition_grades ? 'Nutri-Score: ' + p.nutrition_grades : '',\n    ].filter(Boolean).join(' | '),\n    date: p.last_modified_t ? new Date(p.last_modified_t * 1000).toISOString() : '',\n    scraped_at: scrapedAt,\n  }));\n  return { status: 'ok', error: null, entries };\n}\n\nreturn products.map((product, idx) => {\n  const sources = [];\n  const sourceHealth = {};\n\n  if (product.vision_summary) {\n    sources.push({\n      source_key: 'vision_scan',\n      source_type: 'uploaded_image',\n      title: 'Scanned Product Image (Gemini Vision)',\n      url: '',\n      snippet: product.vision_summary.slice(0, 2000),\n      date: '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.vision_scan = { status: 'ok', count: 1 };\n  }\n\n  if (product.seed_markdown) {\n    sources.push({\n      source_key: 'submitted_url',\n      source_type: classifySerpSource(product.seed_url, 'manufacturer'),\n      title: 'Submitted Product URL',\n      url: product.seed_url,\n      snippet: product.seed_markdown.slice(0, 5000),\n      date: '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.submitted_url = { status: 'ok', count: 1 };\n  }\n\n  if (product.barcode_product) {\n    const bp = product.barcode_product;\n    sources.push({\n      source_key: 'barcode_open_food_facts',\n      source_type: 'open_food_facts',\n      title: [bp.brands, bp.product_name].filter(Boolean).join(' - '),\n      url: bp.url,\n      snippet: [\n        bp.quantity ? 'Quantity: ' + bp.quantity : '',\n        bp.ingredients_text ? 'Ingredients: ' + bp.ingredients_text.slice(0, 1200) : '',\n        bp.allergens_tags?.length ? 'Allergens: ' + bp.allergens_tags.join(', ') : '',\n        bp.labels ? 'Labels: ' + bp.labels : '',\n        bp.nutriments && Object.keys(bp.nutriments).length ? 'Nutriments: ' + JSON.stringify(bp.nutriments).slice(0, 600) : '',\n      ].filter(Boolean).join(' | '),\n      date: bp.last_modified_t ? new Date(bp.last_modified_t * 1000).toISOString() : '',\n      scraped_at: scrapedAt,\n    });\n    sourceHealth.barcode_open_food_facts = { status: 'ok', count: 1 };\n  }\n\n  const mkt = mapOrganic(marketRes[idx], 'serpapi_marketplace', 'marketplace');\n  sourceHealth.serpapi_marketplace = { status: mkt.status, count: mkt.entries.length, error: mkt.error };\n  sources.push(...mkt.entries);\n\n  const shop = mapShopping(shopRes[idx]);\n  sourceHealth.serpapi_shopping = { status: shop.status, count: shop.offers.length, error: shop.error };\n  sources.push(...shop.entries);\n\n  const offInput = (product.category === 'packaged_food' || product.seed_source_status === 'barcode_found')\n    ? offRes[offCursor++]\n    : null;\n  const off = mapOpenDb(offInput, 'open_food_facts', 'open_food_facts', product, 'packaged_food');\n  sourceHealth.open_food_facts = { status: off.status, count: off.entries.length, error: off.error };\n  sources.push(...off.entries);\n\n  const obfInput = product.category === 'cosmetics'\n    ? obfRes[obfCursor++]\n    : null;\n  const obf = mapOpenDb(obfInput, 'open_beauty_facts', 'open_beauty_facts', product, 'cosmetics');\n  sourceHealth.open_beauty_facts = { status: obf.status, count: obf.entries.length, error: obf.error };\n  sources.push(...obf.entries);\n\n  const mfg = mapOrganic(mfgRes[idx], 'serpapi_manufacturer_reg', 'manufacturer');\n  sourceHealth.serpapi_manufacturer_reg = { status: mfg.status, count: mfg.entries.length, error: mfg.error };\n  sources.push(...mfg.entries);\n\n  const rev = mapOrganic(revRes[idx], 'serpapi_reviews', 'review_site');\n  sourceHealth.serpapi_reviews = { status: rev.status, count: rev.entries.length, error: rev.error };\n  sources.push(...rev.entries);\n\n  const brandToken = tokenize(product.brand)[0] || '';\n  let canonicalUrl = '';\n  if (!product.seed_markdown) {\n    const mfgHit = mfg.entries.find(e => e.url && brandToken && pickHost(e.url).includes(brandToken));\n    const anyMfg = mfg.entries.find(e => e.url && !/youtube\\.|reddit\\./.test(pickHost(e.url)));\n    const anyMkt = mkt.entries.find(e => e.url && /amazon\\.|flipkart\\.|nykaa\\./.test(pickHost(e.url)));\n    canonicalUrl = (mfgHit || anyMfg || anyMkt)?.url || '';\n  }\n\n  return {\n    json: {\n      ...product,\n      date_scraped: scrapedAt,\n      sources,\n      source_health: sourceHealth,\n      price_comparison: shop.offers,\n      successful_source_count: Object.values(sourceHealth).filter(s => s.status === 'ok').length,\n      canonical_page_url: canonicalUrl,\n    },\n  };\n});"
       },
       "notes": "Tags every collected source snippet with source_type, URL, and timestamp; filters irrelevant Open Food/Beauty Facts matches."
     },
     {
-      "id": "ed0ce1f7-a674-440c-9c06-9623fffacc87",
+      "id": "26edbaf2-6901-4ac3-82ce-6a35d45ca18e",
       "name": "Has Canonical URL?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -834,7 +944,7 @@
           },
           "conditions": [
             {
-              "id": "54091db3-91ab-458b-b4ed-c9dc3cd674c6",
+              "id": "fd4209ef-c60e-4aa8-9073-917b99bb845b",
               "leftValue": "={{ $json.canonical_page_url }}",
               "rightValue": "",
               "operator": {
@@ -852,7 +962,7 @@
       }
     },
     {
-      "id": "711bcfbc-131c-46f1-a102-c416aa612246",
+      "id": "a556f68d-8531-48be-a9e3-70ea3c5fb280",
       "name": "Scrape Canonical Page (Firecrawl)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -884,7 +994,7 @@
       "notes": "Fetches full manufacturer or marketplace product page markdown when Stage 1 did not already scrape it (5s cap, no retry)."
     },
     {
-      "id": "12ad8f73-8957-4663-bda4-5105b1c4fa19",
+      "id": "3557cfe2-ae4a-4a7c-9a9f-a6359c3cbf56",
       "name": "Merge Page Scrape",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
@@ -898,7 +1008,7 @@
       }
     },
     {
-      "id": "27f3010d-56ef-4f57-bb50-def46ec55433",
+      "id": "bac3f2ed-325d-4ffa-a4e3-398127bbaaf6",
       "name": "Prepare Extraction Input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -914,7 +1024,7 @@
       "notes": "Combines source snippets and Firecrawl canonical markdown (budgeted to 22k chars) for grounded LLM extraction."
     },
     {
-      "id": "5893e6e4-11cf-4d59-9501-87dc102330a8",
+      "id": "a3ae2bcc-0875-429a-9816-ef646c2adf4e",
       "name": "Extraction Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -931,7 +1041,7 @@
       }
     },
     {
-      "id": "3c271a27-11fe-4549-9e2d-9783f398ee6b",
+      "id": "08d0ebff-d117-41a4-a496-337c2feb5464",
       "name": "Extract Structured Facts",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -959,7 +1069,7 @@
       "notes": "Structured extraction into fixed fact-sheet schema with mandatory per-field source URL tagging."
     },
     {
-      "id": "7d7d1e45-6251-4549-82c1-dbc228756f3c",
+      "id": "fe90d252-1abc-4f64-94c4-1c1f152c33a1",
       "name": "Normalize Units & Check Gaps",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -975,7 +1085,7 @@
       "notes": "Normalizes mAh, ml, g, GB, hours, minutes, INR; runs category checklists, safety watchlist scan, numeric conflict checks, and freshness checks."
     },
     {
-      "id": "53f046c9-d67a-4d7d-a1f1-0118cdf9b146",
+      "id": "c9c276e7-0105-4c83-b706-c7deb4740eba",
       "name": "Conflicts Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -992,7 +1102,7 @@
       }
     },
     {
-      "id": "912d8fb0-d88d-49f6-8f92-71b97160579c",
+      "id": "8b27820f-0f75-45aa-a5b1-b857c3539e36",
       "name": "Detect Semantic Conflicts",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -1020,7 +1130,7 @@
       "notes": "LLM semantic contradiction checker complementing deterministic numeric conflict checks."
     },
     {
-      "id": "22eab359-e78b-4978-850c-5cd9025b073b",
+      "id": "d301056f-762d-46ef-86cb-2885a1b7d67d",
       "name": "Expand Claims for Verification",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1036,7 +1146,7 @@
       "notes": "Batches top 10 prioritized claims per product into 1 item so Verify Product Claims runs in a single fast LLM call per product."
     },
     {
-      "id": "7c55a107-6df2-48ab-9452-7d044a926796",
+      "id": "43bebbd7-bbc3-464c-8b80-9ef780ec79f5",
       "name": "Has Claims to Verify?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -1053,7 +1163,7 @@
           },
           "conditions": [
             {
-              "id": "3cafa4e8-9afe-46a3-b3fe-fe3eed8e2831",
+              "id": "1f2dbcff-38a4-4099-b818-d8a101e98242",
               "leftValue": "={{ $json.skip_verification }}",
               "rightValue": false,
               "operator": {
@@ -1071,7 +1181,7 @@
       }
     },
     {
-      "id": "6d191392-9509-4635-955c-22b8a5b7355b",
+      "id": "53bd170c-d605-4f2f-99ea-63ad7c8d44d2",
       "name": "Claim Verification Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -1088,7 +1198,7 @@
       }
     },
     {
-      "id": "5cf7479c-61aa-45e9-80f9-c625fd06cb61",
+      "id": "f5f10cfa-8c63-430f-be98-b2f84ab34859",
       "name": "Verify Product Claims",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -1116,7 +1226,7 @@
       "notes": "Batched single LLM call verifying all top 10 claims per product (~5-10x faster than per-claim sequential calls)."
     },
     {
-      "id": "0a3108a3-8a9e-4e6c-9bfd-673262cdf3b8",
+      "id": "925c8f06-8acc-48e3-8aa2-693e57db2dd7",
       "name": "Merge Verified Claims",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
@@ -1130,7 +1240,7 @@
       }
     },
     {
-      "id": "ef9819a3-f52e-4f1d-b373-058c06bd5f08",
+      "id": "6723cb36-faa4-46ca-b00d-06b2b01d9a90",
       "name": "Aggregate Flags & Score",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1146,7 +1256,7 @@
       "notes": "Combines deterministic gaps/conflicts/watchlist, semantic conflicts, and claim verdicts; prioritizes safety flags first; computes transparent Trust Score."
     },
     {
-      "id": "bf516ef9-6496-4cc2-9e09-6ad32aadaede",
+      "id": "70cebb4a-797b-4045-b006-daa279b67d6e",
       "name": "Plain-Language Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -1163,7 +1273,7 @@
       }
     },
     {
-      "id": "1696c0f8-34a8-444b-b995-8d94cf74bcc1",
+      "id": "c04565d6-46b2-460e-9e37-735db1b1bfb2",
       "name": "Generate Plain-Language Summary",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -1191,7 +1301,7 @@
       "notes": "Generates consumer-friendly jargon definitions + \"What this means for you\" summary, with optional Hindi/Gujarati output."
     },
     {
-      "id": "5d210896-1617-4518-a1b3-6542a25a0e07",
+      "id": "7eb27044-86e7-4d55-b6fe-c5fab9ac83ea",
       "name": "Build Comparison Matrix",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1207,7 +1317,7 @@
       "notes": "Produces single-product wrapper or evidence-only side-by-side comparison matrix across 2-3 products."
     },
     {
-      "id": "8ad08ae1-67d1-4fbc-9606-b2413b710f41",
+      "id": "70b6c264-df58-4456-b7f5-a836dab209eb",
       "name": "Needs Comparison Narrative?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -1224,7 +1334,7 @@
           },
           "conditions": [
             {
-              "id": "a52dde83-2dca-4282-bdb9-2016b836de5c",
+              "id": "541369d4-53ad-464c-94b0-ceb6fe585440",
               "leftValue": "={{ $json.mode }}",
               "rightValue": "comparison",
               "operator": {
@@ -1242,7 +1352,7 @@
       }
     },
     {
-      "id": "882506b2-0fda-4f09-aa89-f8c417164c8e",
+      "id": "2a430671-25ef-47db-92b5-5c5f10761b86",
       "name": "Narrative Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -1259,7 +1369,7 @@
       }
     },
     {
-      "id": "e8f7f713-15b3-4d4a-a6e9-24ac9fc7475f",
+      "id": "cab33f8b-f970-49d7-9b03-37cde91d7d00",
       "name": "Generate Comparison Narrative",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -1287,7 +1397,7 @@
       "notes": "Writes grounded comparison narrative only when comparing 2-3 products."
     },
     {
-      "id": "a08c369a-18fc-4a30-9aa7-6cdea4e99114",
+      "id": "73b29d07-0218-4ad4-8733-5130cce8ff38",
       "name": "Assemble Final Report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1298,12 +1408,12 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const bundle = $('Build Comparison Matrix').first().json;\nlet comparisonNarrative = null;\nif (bundle.mode === 'comparison') {\n  try {\n    const items = $('Generate Comparison Narrative').all();\n    if (items.length > 0) comparisonNarrative = items[0].json.output ?? items[0].json;\n  } catch (e) {\n    comparisonNarrative = null;\n  }\n}\n\nconst primary = bundle.products[0];\n\nreturn [{\n  json: {\n    status: 'ok',\n    request_id: bundle.request_id,\n    mode: bundle.mode,\n    language: bundle.language,\n    generated_at: new Date().toISOString(),\n    fact_sheet: bundle.mode === 'single_product' ? primary.fact_sheet : null,\n    red_flag_report: bundle.mode === 'single_product' ? primary.red_flags : null,\n    plain_language: bundle.mode === 'single_product' ? primary.plain_language : null,\n    trust_score: bundle.mode === 'single_product' ? primary.trust_score : null,\n    verified_claims: bundle.mode === 'single_product' ? primary.verified_claims : null,\n    source_health: bundle.mode === 'single_product' ? primary.source_health : null,\n    products: bundle.products,\n    comparison: bundle.mode === 'comparison' ? {\n      matrix: bundle.comparison_matrix,\n      evidence_leader: bundle.evidence_leader,\n      narrative: comparisonNarrative,\n    } : null,\n    methodology: {\n      uncertainty_policy: 'Unverified fields and unsupported claims are explicitly labeled \"could not verify\" rather than inferred.',\n      safety_priority: 'Health, safety, banned-ingredient watchlist matches, and missing regulatory certifications are sorted first and penalized up to 30 points.',\n      scoring_formula: 'clamp(0, 100, round(0.35*completeness + 0.30*claim_support + 0.20*source_agreement + 0.15*freshness - safety_penalty))',\n    },\n  },\n}];"
+        "jsCode": "const bundle = $('Build Comparison Matrix').first().json;\nlet comparisonNarrative = null;\nif (bundle.mode === 'comparison') {\n  try {\n    const items = $('Generate Comparison Narrative').all();\n    if (items.length > 0) comparisonNarrative = items[0].json.output ?? items[0].json;\n  } catch (e) {\n    comparisonNarrative = null;\n  }\n}\n\nlet sourceBundles = [];\ntry {\n  sourceBundles = $('Build Source Bundle').all().map(i => i.json);\n} catch (e) {\n  sourceBundles = [];\n}\n\nconst enrichedProducts = bundle.products.map((prod) => {\n  const sb = sourceBundles.find(s => s.product_index === prod.product_index) || {};\n  return {\n    ...prod,\n    input_type: sb.input_type || prod.input_type,\n    vision_summary: sb.vision_summary || prod.vision_summary || '',\n    price_comparison: Array.isArray(sb.price_comparison) ? sb.price_comparison : (prod.price_comparison || []),\n  };\n});\n\nconst primary = enrichedProducts[0];\n\nreturn [{\n  json: {\n    status: 'ok',\n    request_id: bundle.request_id,\n    mode: bundle.mode,\n    language: bundle.language,\n    generated_at: new Date().toISOString(),\n    input_type: primary?.input_type || null,\n    vision_summary: bundle.mode === 'single_product' ? (primary?.vision_summary || '') : null,\n    price_comparison: bundle.mode === 'single_product' ? (primary?.price_comparison || []) : null,\n    fact_sheet: bundle.mode === 'single_product' ? primary.fact_sheet : null,\n    red_flag_report: bundle.mode === 'single_product' ? primary.red_flags : null,\n    plain_language: bundle.mode === 'single_product' ? primary.plain_language : null,\n    trust_score: bundle.mode === 'single_product' ? primary.trust_score : null,\n    verified_claims: bundle.mode === 'single_product' ? primary.verified_claims : null,\n    source_health: bundle.mode === 'single_product' ? primary.source_health : null,\n    products: enrichedProducts,\n    comparison: bundle.mode === 'comparison' ? {\n      matrix: bundle.comparison_matrix,\n      evidence_leader: bundle.evidence_leader,\n      narrative: comparisonNarrative,\n    } : null,\n    methodology: {\n      uncertainty_policy: 'Unverified fields and unsupported claims are explicitly labeled \"could not verify\" rather than inferred.',\n      safety_priority: 'Health, safety, banned-ingredient watchlist matches, and missing regulatory certifications are sorted first and penalized up to 30 points.',\n      scoring_formula: 'clamp(0, 100, round(0.35*completeness + 0.30*claim_support + 0.20*source_agreement + 0.15*freshness - safety_penalty))',\n    },\n  },\n}];"
       },
       "notes": "Shapes final API response covering fact sheet, red-flag report, plain-language layer, Trust Score, and optional side-by-side comparison."
     },
     {
-      "id": "b91d16d4-0afa-48b1-ba0c-b5d538b1c2dd",
+      "id": "da6c1af7-1fae-4e5f-b9d1-f41404251821",
       "name": "Respond 200 Report",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -1332,7 +1442,7 @@
       }
     },
     {
-      "id": "06d81cdf-7f4a-4acb-8c6c-08075437b84b",
+      "id": "68ecc26c-2d0c-4196-94ad-cceffe0f9c07",
       "name": "Respond 5xx Pipeline Error",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -1362,7 +1472,7 @@
       "notes": "Unified sanitized 5xx responder wired from output(1) of all fallible LLM chains."
     },
     {
-      "id": "77ed82bb-dafb-44fb-9fcb-36a938279dac",
+      "id": "a9d77446-690a-4bfd-a1d1-46957dec8ff2",
       "name": "Gemini Model (Deterministic)",
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1.2,
@@ -1386,7 +1496,7 @@
       "notes": "Temperature 0 for identity resolution, structured extraction, conflict checks, claim audits, and JSON auto-fix."
     },
     {
-      "id": "67a7e43f-ce5c-4ce7-ad04-c9dcaee31f9c",
+      "id": "22cfa972-1c76-4b99-a3ed-145507a793dd",
       "name": "Gemini Model (Narrative)",
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1.2,
@@ -1523,9 +1633,16 @@
         ],
         [
           {
+            "node": "Analyze Product Image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Merge Resolved Inputs",
             "type": "main",
-            "index": 3
+            "index": 4
           }
         ]
       ]
@@ -1548,6 +1665,24 @@
             "node": "Merge Resolved Inputs",
             "type": "main",
             "index": 1
+          }
+        ]
+      ]
+    },
+    "Analyze Product Image": {
+      "main": [
+        [
+          {
+            "node": "Merge Resolved Inputs",
+            "type": "main",
+            "index": 3
+          }
+        ],
+        [
+          {
+            "node": "Respond 5xx Pipeline Error",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1617,6 +1752,11 @@
           },
           {
             "node": "Fetch Community Reviews (SerpAPI)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Price Comparison (SerpAPI)",
             "type": "main",
             "index": 0
           }
@@ -1710,6 +1850,17 @@
             "node": "Merge Collected Sources",
             "type": "main",
             "index": 4
+          }
+        ]
+      ]
+    },
+    "Fetch Price Comparison (SerpAPI)": {
+      "main": [
+        [
+          {
+            "node": "Merge Collected Sources",
+            "type": "main",
+            "index": 7
           }
         ]
       ]
@@ -2019,6 +2170,11 @@
           },
           {
             "node": "Claim Verification Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Analyze Product Image",
             "type": "ai_languageModel",
             "index": 0
           }

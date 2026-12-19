@@ -68,11 +68,22 @@ export function AnalysisProgress({
       <div className="rounded-3xl border border-slate-200/90 glass-panel p-6 sm:p-10 shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-5 border-b border-border">
           <span className="text-[13px] font-medium text-muted">
-            Checking {draft.mode === 'url' ? 'product link' : draft.mode === 'barcode' ? 'barcode' : 'product name'}
+            {draft.mode === 'image'
+              ? 'Scanning product image'
+              : `Checking ${draft.mode === 'url' ? 'product link' : draft.mode === 'barcode' ? 'barcode' : 'product name'}`}
           </span>
-          <span className="text-[13px] text-primary font-medium truncate max-w-[320px]">
-            {draft.value}
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            {draft.mode === 'image' && draft.imagePreviewUrl && (
+              <img
+                src={draft.imagePreviewUrl}
+                alt={draft.imageFileName || 'Uploaded product photo'}
+                className="h-7 w-7 rounded-md border border-border object-cover shrink-0 bg-white"
+              />
+            )}
+            <span className="text-[13px] text-primary font-medium truncate max-w-[320px]">
+              {draft.value}
+            </span>
+          </div>
         </div>
 
         <h1
@@ -86,7 +97,7 @@ export function AnalysisProgress({
           {errorMessage
             ? 'Your entered product details are preserved below so you can retry immediately.'
             : indeterminate
-              ? `Running live n8n pipeline · ${elapsedSec}s elapsed (typical run: 13–22s)`
+              ? `Running live n8n pipeline · ${elapsedSec}s elapsed (typical run: ${draft.mode === 'image' ? '16–28s' : '13–22s'})`
               : `Step ${currentStageIndex + 1} of 5: ${activeStageLabel}`}
         </p>
 

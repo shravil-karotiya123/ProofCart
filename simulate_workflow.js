@@ -122,12 +122,28 @@ state['Fetch Community Reviews (SerpAPI)'] = [
   { json: { organic_results: [{ title: 'Reddit review', link: 'https://www.reddit.com/r/headphones/1', snippet: 'Actual battery ~28h' }] } },
   { json: { organic_results: [] } },
 ];
+state['Fetch Price Comparison (SerpAPI)'] = [
+  {
+    json: {
+      shopping_results: [
+        { source: 'Flipkart', title: 'boAt Airdopes 141', price: '₹1,499', extracted_price: 1499, link: 'https://www.flipkart.com/boat-141', serpapi_product_api_link: 'https://serpapi.com/internal' },
+        { source: 'Amazon.in', title: 'boAt Airdopes 141', price: '₹1,199', extracted_price: 1199, link: 'https://www.amazon.in/dp/B09', rating: 4.1, reviews: 12000 },
+        { source: 'Amazon.in', title: 'boAt Airdopes 141', price: '₹1,199', extracted_price: 1199, link: 'https://www.amazon.in/dp/B09' },
+        { source: 'Croma', title: 'boAt Airdopes 141', price: '₹1,299', extracted_price: 1299, product_link: 'https://www.croma.com/boat-141' },
+      ],
+    },
+  },
+  { json: { shopping_results: [] } },
+];
 
 const bundles = runCode('Build Source Bundle', [], state);
 assert(bundles.length === 2, 'Expected 2 bundles');
 assert(bundles[0].json.canonical_page_url.includes('boat-lifestyle.com'), 'Expected official URL picked');
 assert(bundles[1].json.source_health.serpapi_marketplace.status === 'failed', 'String error should be marked failed');
 assert(bundles[0].json.source_health.open_food_facts.status === 'not_applicable', 'OFF should be not_applicable for electronics');
+assert(bundles[0].json.source_health.serpapi_shopping.status === 'ok' && bundles[0].json.price_comparison.length === 3, 'Shopping dedupe failed');
+assert(bundles[0].json.price_comparison[0].store === 'Amazon.in' && bundles[0].json.price_comparison[2].store === 'Flipkart', 'Shopping sort low->high failed');
+assert(bundles[0].json.price_comparison.every(o => !String(o.link).includes('serpapi.com')), 'Internal SerpAPI link must never leak');
 state['Build Source Bundle'] = bundles;
 
 state['Scrape Canonical Page (Firecrawl)'] = [
@@ -354,3 +370,22 @@ console.log('Static conflict_alerts summary:', JSON.stringify(cfRes.feature_summ
 console.log('Static evidence_compare summary:', JSON.stringify(ecRes.feature_summary));
 console.log('Static claim_verifier summary:', JSON.stringify(cvRes.feature_summary));
 console.log('Static source_fact_sheet summary:', JSON.stringify(sfRes.feature_summary));
+
+// Test G: Product image upload validation, binary expansion, and Gemini Vision seed context
+const fakeB64 = 'A'.repeat(200);
+const imgState = {
+  'Receive Product Check': [{ json: { body: { image_base64: `data:image/png;base64,${fakeB64}`, image_mime: 'image/png', product_hint: 'Maggi noodles', category: 'auto', language: 'en' } } }],
+};
+const imgVal = evalExpr(badValExpr, {}, imgState);
+assert(imgVal.valid === true && imgVal.isStaticFeature === false, 'Image payload should validate');
+imgState['Validate Request Payload'] = [{ json: { validation: imgVal } }];
+const imgExpanded = runCode('Expand Product Inputs', [], imgState);
+assert(imgExpanded.length === 1 && imgExpanded[0].json.input_type === 'image', 'Expected input_type=image');
+assert(imgExpanded[0].binary?.data?.data === fakeB64 && imgExpanded[0].binary?.data?.mimeType === 'image/png', 'Expected clean binary data slot');
+assert(!JSON.stringify(imgExpanded[0].json).includes(fakeB64), 'Base64 must stay out of $json');
+imgState['Expand Product Inputs'] = imgExpanded;
+imgState['Analyze Product Image'] = [{ json: { text: 'Brand: Maggi. Product: 2-Minute Masala Noodles. FSSAI visible.' } }];
+const imgSeeds = runCode('Prepare Seed Context', [], imgState);
+assert(imgSeeds[0].json.seed_source_status === 'image_analyzed', 'Expected image_analyzed status');
+assert(imgSeeds[0].json.vision_summary.includes('Maggi') && imgSeeds[0].json.seed_text.includes('User hint: Maggi noodles'), 'Expected vision summary + hint in seed_text');
+console.log('IMAGE SCAN & PRICE COMPARISON SIMULATIONS PASSED!');

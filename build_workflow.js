@@ -184,11 +184,14 @@ const validatorExpression = `={{ (() => {
   const body = $('Receive Product Check').item.json.body ?? {};
   const REQUIRED_SCHEMA = {
     type: "object",
-    description: "Provide either product, url, barcode, products array (1-3 entries), OR a static feature request ({ feature, static_product | static_products }).",
+    description: "Provide product, url, barcode, image_base64, products array (1-3 entries), OR a static feature request ({ feature, static_product | static_products }).",
     properties: {
       product: { type: "string", description: "Product name text, e.g. 'Boat Airdopes 141'" },
       url: { type: "string", description: "Direct http/https product page URL" },
       barcode: { type: "string", description: "6-14 digit EAN/UPC barcode string" },
+      image_base64: { type: "string", description: "Base64-encoded product photo (raw or data URL, JPEG/PNG/WebP)" },
+      image_mime: { type: "string", enum: ["image/jpeg", "image/png", "image/webp"], description: "Optional MIME type for uploaded image" },
+      product_hint: { type: "string", description: "Optional short text hint alongside uploaded image" },
       products: { type: "array", description: "1 to 3 product strings or { product, url, barcode, category } objects for fair comparison" },
       feature: { type: "string", enum: ["conflict_alerts", "evidence_compare", "claim_verifier", "source_fact_sheet"], description: "Optional static UI feature route processed inside n8n" },
       static_product: { type: "object", description: "Static product record from website data for conflict_alerts, claim_verifier, or source_fact_sheet" },
@@ -260,10 +263,11 @@ const validatorExpression = `={{ (() => {
   const hasSingleProduct = typeof body.product === "string" && body.product.trim().length >= 2;
   const hasSingleUrl = typeof body.url === "string" && /^https?:\\/\\/\\S+/i.test(body.url.trim());
   const hasSingleBarcode = (typeof body.barcode === "string" || typeof body.barcode === "number") && /^\\d{6,14}$/.test(String(body.barcode).trim());
+  const hasImageBase64 = typeof body.image_base64 === "string" && body.image_base64.trim().length >= 100 && body.image_base64.length <= 6000000;
   const hasProductsArray = Array.isArray(body.products) && body.products.length > 0;
 
-  if (!hasSingleProduct && !hasSingleUrl && !hasSingleBarcode && !hasProductsArray) {
-    errors.push('Provide one of: "product" (string, min 2 chars), "url" (http/https URL), "barcode" (6-14 digits), "products" (non-empty array, max 3), or "feature" with static website data.');
+  if (!hasSingleProduct && !hasSingleUrl && !hasSingleBarcode && !hasImageBase64 && !hasProductsArray) {
+    errors.push('Provide one of: "product" (string, min 2 chars), "url" (http/https URL), "barcode" (6-14 digits), "image_base64" (uploaded photo), "products" (non-empty array, max 3), or "feature" with static website data.');
     details.input = "Missing valid product identifier";
   }
 
@@ -275,6 +279,11 @@ const validatorExpression = `={{ (() => {
   if (body.barcode !== undefined && !hasSingleBarcode) {
     errors.push('Field "barcode" must be 6-14 numeric digits.');
     details.barcode = "Invalid barcode format";
+  }
+
+  if (body.image_base64 !== undefined && !hasImageBase64) {
+    errors.push('Field "image_base64" must be a valid base64 image string under ~4 MB.');
+    details.image_base64 = "Invalid or oversized image payload";
   }
 
   if (body.products !== undefined) {
@@ -881,6 +890,47 @@ function extractUrlHint(rawUrl) {
   }
 }
 
+if (typeof body.image_base64 === 'string' && body.image_base64.trim().length >= 100) {
+  const rawImg = body.image_base64.trim();
+  let mimeType = String(body.image_mime || 'image/jpeg').toLowerCase();
+  let b64 = rawImg;
+  const dataUrlMatch = rawImg.match(/^data:(image\\/[a-z0-9.+-]+);base64,([\\s\\S]+)$/i);
+  if (dataUrlMatch) {
+    mimeType = dataUrlMatch[1].toLowerCase();
+    b64 = dataUrlMatch[2].replace(/\\s+/g, '');
+  } else {
+    b64 = rawImg.replace(/\\s+/g, '');
+  }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+    mimeType = 'image/jpeg';
+  }
+  const ext = mimeType === 'image/png' ? 'png' : (mimeType === 'image/webp' ? 'webp' : 'jpg');
+  const hint = typeof body.product_hint === 'string' ? body.product_hint.trim().slice(0, 180) : '';
+
+  return [{
+    json: {
+      product_index: 0,
+      total_products: 1,
+      is_comparison: false,
+      input_type: 'image',
+      raw_input: hint || 'Uploaded product image',
+      clean_input: hint,
+      url_slug_hint: '',
+      requested_category: defaultCategory,
+      language,
+      request_id: requestId,
+    },
+    binary: {
+      data: {
+        data: b64,
+        mimeType,
+        fileName: 'product.' + ext,
+        fileExtension: ext,
+      },
+    },
+  }];
+}
+
 function normalizeEntry(entry, idx, total) {
   let raw = '';
   let inputType = 'text';
@@ -1000,6 +1050,22 @@ const switchInput = addNode({
             combinator: 'and',
           },
         },
+        {
+          renameOutput: true,
+          outputKey: 'Image',
+          conditions: {
+            options: { caseSensitive: false, leftValue: '', typeValidation: 'strict' },
+            conditions: [
+              {
+                id: uuid(),
+                leftValue: '={{ $json.input_type }}',
+                rightValue: 'image',
+                operator: { type: 'string', operation: 'equals' },
+              },
+            ],
+            combinator: 'and',
+          },
+        },
       ],
     },
     options: {
@@ -1058,6 +1124,36 @@ const lookupBarcode = addNode({
   notes: 'Free Open Food Facts barcode lookup (no credentials needed).',
 });
 
+const analyzeImage = addNode({
+  name: 'Analyze Product Image',
+  type: '@n8n/n8n-nodes-langchain.chainLlm',
+  typeVersion: 1.5,
+  position: [X_STEP * 5, Y_CENTER + 180],
+  parameters: {
+    promptType: 'define',
+    text: 'Inspect this product image carefully. List the exact brand, product name, model/variant, pack size/quantity, category (electronics/cosmetics/packaged_food), visible specifications or ingredients, certifications (BIS/FSSAI/ISI/CE/BEE), and marketing claims printed on the product or label. Keep it concise and factual.',
+    hasOutputParser: false,
+    messages: {
+      messageValues: [
+        {
+          type: 'SystemMessagePromptTemplate',
+          message: 'You are a careful product label reader for ProofCart. Only report text, numbers, claims, and identifiers actually visible in the image. Never invent missing specs or prices.',
+        },
+        {
+          type: 'HumanMessagePromptTemplate',
+          messageType: 'imageBinary',
+          binaryImageDataKey: 'data',
+          imageDetail: 'high',
+        },
+      ],
+    },
+  },
+  onError: 'continueErrorOutput',
+  retryOnFail: true,
+  maxTries: 2,
+  notes: 'Reads uploaded binary product photo via Gemini Vision (reusing Gateway-backed Gemini Model Deterministic).',
+});
+
 const mergeResolved = addNode({
   name: 'Merge Resolved Inputs',
   type: 'n8n-nodes-base.merge',
@@ -1065,13 +1161,14 @@ const mergeResolved = addNode({
   position: [X_STEP * 6, Y_CENTER],
   parameters: {
     mode: 'append',
-    numberInputs: 4,
+    numberInputs: 5,
   },
 });
 
 const prepareSeedCode = `const allInputs = $('Expand Product Inputs').all().map(i => i.json);
 const urlInputs = allInputs.filter(i => i.input_type === 'url');
 const barcodeInputs = allInputs.filter(i => i.input_type === 'barcode');
+const imageInputs = allInputs.filter(i => i.input_type === 'image');
 
 let urlResponses = [];
 try {
@@ -1087,6 +1184,13 @@ try {
   barcodeResponses = [];
 }
 
+let imageResponses = [];
+try {
+  imageResponses = $('Analyze Product Image').all().map(i => i.json);
+} catch (e) {
+  imageResponses = [];
+}
+
 const seedByIndex = new Map();
 
 for (const inp of allInputs) {
@@ -1098,6 +1202,7 @@ for (const inp of allInputs) {
     seed_markdown: '',
     seed_source_status: inp.input_type === 'text' ? 'direct_text' : 'pending',
     barcode_product: null,
+    vision_summary: '',
   });
 }
 
@@ -1140,6 +1245,21 @@ barcodeInputs.forEach((inp, idx) => {
       url: p.url || ('https://world.openfoodfacts.org/product/' + inp.clean_input),
     };
     target.seed_text = [p.brands, p.product_name, p.quantity, p.categories].filter(Boolean).join(' ').trim() || ('barcode ' + inp.clean_input);
+  }
+});
+
+imageInputs.forEach((inp, idx) => {
+  const resp = imageResponses[idx] || {};
+  const target = seedByIndex.get(inp.product_index);
+  if (!target) return;
+  const visionText = String(resp.text || resp.output || '').trim();
+  if (!visionText || resp.error) {
+    target.seed_source_status = 'image_analysis_failed';
+    target.seed_text = inp.clean_input || 'unidentified product image';
+  } else {
+    target.seed_source_status = 'image_analyzed';
+    target.vision_summary = visionText.slice(0, 2000);
+    target.seed_text = [inp.clean_input ? 'User hint: ' + inp.clean_input : '', visionText.slice(0, 1500)].filter(Boolean).join('\\n');
   }
 });
 
@@ -1422,6 +1542,35 @@ const fetchReviews = addNode({
   waitBetweenTries: 2000,
 });
 
+const fetchPriceComparison = addNode({
+  name: 'Fetch Price Comparison (SerpAPI)',
+  type: 'n8n-nodes-base.httpRequest',
+  typeVersion: 4.2,
+  position: [X_STEP * 10, Y_CENTER + 480],
+  credentials: SERPAPI_CRED,
+  parameters: {
+    method: 'GET',
+    url: 'https://serpapi.com/search.json',
+    authentication: 'genericCredentialType',
+    genericAuthType: 'httpQueryAuth',
+    sendQuery: true,
+    specifyQuery: 'keypair',
+    queryParameters: {
+      parameters: [
+        { name: 'engine', value: 'google_shopping' },
+        { name: 'q', value: '={{ $json.search_query }}' },
+        { name: 'gl', value: 'in' },
+        { name: 'hl', value: 'en' },
+        { name: 'num', value: '10' },
+      ],
+    },
+    options: { timeout: 6000 },
+  },
+  onError: 'continueRegularOutput',
+  retryOnFail: false,
+  notes: 'Fetches cross-site price comparison listings via SerpAPI Google Shopping (India locale).',
+});
+
 const mergeSources = addNode({
   name: 'Merge Collected Sources',
   type: 'n8n-nodes-base.merge',
@@ -1429,7 +1578,7 @@ const mergeSources = addNode({
   position: [X_STEP * 11, Y_CENTER],
   parameters: {
     mode: 'append',
-    numberInputs: 7,
+    numberInputs: 8,
   },
 });
 
@@ -1449,6 +1598,7 @@ const offRes = safeAll('Fetch Open Food Facts');
 const obfRes = safeAll('Fetch Open Beauty Facts');
 const mfgRes = safeAll('Fetch Manufacturer & Reg Search (SerpAPI)');
 const revRes = safeAll('Fetch Community Reviews (SerpAPI)');
+const shopRes = safeAll('Fetch Price Comparison (SerpAPI)');
 let offCursor = 0;
 let obfCursor = 0;
 
@@ -1498,6 +1648,56 @@ function mapOrganic(resp, sourceKey, fallbackType) {
   return { status: 'ok', error: null, entries };
 }
 
+function mapShopping(resp) {
+  if (!resp || resp.error) {
+    return { status: 'failed', error: (typeof resp?.error === 'string' ? resp.error : resp?.error?.message) || 'Request failed', offers: [], entries: [] };
+  }
+  const rawList = Array.isArray(resp.shopping_results) ? resp.shopping_results : [];
+  if (rawList.length === 0) return { status: 'no_match', error: null, offers: [], entries: [] };
+  const seen = new Set();
+  const offers = [];
+  for (const r of rawList) {
+    const store = String(r.source || pickHost(r.link || r.product_link || '') || 'Store').trim();
+    const extracted = Number(r.extracted_price);
+    const priceRaw = String(r.price || (Number.isFinite(extracted) ? ('₹' + extracted.toLocaleString('en-IN')) : '')).trim();
+    const link = String(r.link || r.product_link || '').trim();
+    if (!priceRaw && !Number.isFinite(extracted)) continue;
+    const dedupeKey = store.toLowerCase() + '|' + (Number.isFinite(extracted) ? extracted : priceRaw);
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    offers.push({
+      store,
+      title: String(r.title || '').trim(),
+      price_raw: priceRaw,
+      extracted_price: Number.isFinite(extracted) && extracted > 0 ? extracted : null,
+      currency: 'INR',
+      link: /^https?:\\/\\//i.test(link) ? link : '',
+      delivery: String(r.delivery || '').trim(),
+      rating: typeof r.rating === 'number' ? r.rating : null,
+      reviews: typeof r.reviews === 'number' ? r.reviews : null,
+      thumbnail: typeof r.thumbnail === 'string' ? r.thumbnail : '',
+    });
+  }
+  offers.sort((a, b) => (a.extracted_price ?? 1e12) - (b.extracted_price ?? 1e12));
+  const topOffers = offers.slice(0, 10);
+  const entries = topOffers.slice(0, 6).map(o => ({
+    source_key: 'serpapi_shopping',
+    source_type: 'marketplace',
+    title: o.store + ' — ' + o.title,
+    url: o.link,
+    snippet: [
+      o.price_raw ? 'Price: ' + o.price_raw : '',
+      o.store ? 'Store: ' + o.store : '',
+      o.rating ? 'Rating: ' + o.rating + (o.reviews ? ' (' + o.reviews + ' reviews)' : '') : '',
+      o.delivery ? 'Delivery: ' + o.delivery : '',
+    ].filter(Boolean).join(' | '),
+    date: '',
+    price_hint: o.price_raw,
+    scraped_at: scrapedAt,
+  }));
+  return { status: topOffers.length ? 'ok' : 'no_match', error: null, offers: topOffers, entries };
+}
+
 function mapOpenDb(resp, sourceKey, sourceType, product, relevantCategory) {
   if (product.category !== relevantCategory && product.seed_source_status !== 'barcode_found') {
     return { status: 'not_applicable', error: null, entries: [] };
@@ -1531,6 +1731,19 @@ function mapOpenDb(resp, sourceKey, sourceType, product, relevantCategory) {
 return products.map((product, idx) => {
   const sources = [];
   const sourceHealth = {};
+
+  if (product.vision_summary) {
+    sources.push({
+      source_key: 'vision_scan',
+      source_type: 'uploaded_image',
+      title: 'Scanned Product Image (Gemini Vision)',
+      url: '',
+      snippet: product.vision_summary.slice(0, 2000),
+      date: '',
+      scraped_at: scrapedAt,
+    });
+    sourceHealth.vision_scan = { status: 'ok', count: 1 };
+  }
 
   if (product.seed_markdown) {
     sources.push({
@@ -1569,6 +1782,10 @@ return products.map((product, idx) => {
   sourceHealth.serpapi_marketplace = { status: mkt.status, count: mkt.entries.length, error: mkt.error };
   sources.push(...mkt.entries);
 
+  const shop = mapShopping(shopRes[idx]);
+  sourceHealth.serpapi_shopping = { status: shop.status, count: shop.offers.length, error: shop.error };
+  sources.push(...shop.entries);
+
   const offInput = (product.category === 'packaged_food' || product.seed_source_status === 'barcode_found')
     ? offRes[offCursor++]
     : null;
@@ -1606,6 +1823,7 @@ return products.map((product, idx) => {
       date_scraped: scrapedAt,
       sources,
       source_health: sourceHealth,
+      price_comparison: shop.offers,
       successful_source_count: Object.values(sourceHealth).filter(s => s.status === 'ok').length,
       canonical_page_url: canonicalUrl,
     },
@@ -2834,7 +3052,24 @@ if (bundle.mode === 'comparison') {
   }
 }
 
-const primary = bundle.products[0];
+let sourceBundles = [];
+try {
+  sourceBundles = $('Build Source Bundle').all().map(i => i.json);
+} catch (e) {
+  sourceBundles = [];
+}
+
+const enrichedProducts = bundle.products.map((prod) => {
+  const sb = sourceBundles.find(s => s.product_index === prod.product_index) || {};
+  return {
+    ...prod,
+    input_type: sb.input_type || prod.input_type,
+    vision_summary: sb.vision_summary || prod.vision_summary || '',
+    price_comparison: Array.isArray(sb.price_comparison) ? sb.price_comparison : (prod.price_comparison || []),
+  };
+});
+
+const primary = enrichedProducts[0];
 
 return [{
   json: {
@@ -2843,13 +3078,16 @@ return [{
     mode: bundle.mode,
     language: bundle.language,
     generated_at: new Date().toISOString(),
+    input_type: primary?.input_type || null,
+    vision_summary: bundle.mode === 'single_product' ? (primary?.vision_summary || '') : null,
+    price_comparison: bundle.mode === 'single_product' ? (primary?.price_comparison || []) : null,
     fact_sheet: bundle.mode === 'single_product' ? primary.fact_sheet : null,
     red_flag_report: bundle.mode === 'single_product' ? primary.red_flags : null,
     plain_language: bundle.mode === 'single_product' ? primary.plain_language : null,
     trust_score: bundle.mode === 'single_product' ? primary.trust_score : null,
     verified_claims: bundle.mode === 'single_product' ? primary.verified_claims : null,
     source_health: bundle.mode === 'single_product' ? primary.source_health : null,
-    products: bundle.products,
+    products: enrichedProducts,
     comparison: bundle.mode === 'comparison' ? {
       matrix: bundle.comparison_matrix,
       evidence_leader: bundle.evidence_leader,
@@ -2988,9 +3226,12 @@ connect(expandInputs, switchInput);
 connect(switchInput, scrapeSubmittedUrl, 'main', 0, 0);
 connect(switchInput, lookupBarcode, 'main', 1, 0);
 connect(switchInput, mergeResolved, 'main', 2, 2);
-connect(switchInput, mergeResolved, 'main', 3, 3);
+connect(switchInput, analyzeImage, 'main', 3, 0);
+connect(switchInput, mergeResolved, 'main', 4, 4);
 connect(scrapeSubmittedUrl, mergeResolved, 'main', 0, 0);
 connect(lookupBarcode, mergeResolved, 'main', 0, 1);
+connect(analyzeImage, mergeResolved, 'main', 0, 3);
+connect(analyzeImage, respond5xx, 'main', 1, 0);
 
 connect(mergeResolved, prepareSeed);
 connect(prepareSeed, resolveIdentity);
@@ -3003,6 +3244,7 @@ connect(normalizeResolved, isFoodCategory);
 connect(normalizeResolved, isCosmeticsCategory);
 connect(normalizeResolved, fetchManufacturer);
 connect(normalizeResolved, fetchReviews);
+connect(normalizeResolved, fetchPriceComparison);
 
 connect(isFoodCategory, fetchOFF, 'main', 0, 0);
 connect(isFoodCategory, mergeSources, 'main', 1, 5);
@@ -3014,6 +3256,7 @@ connect(fetchOFF, mergeSources, 'main', 0, 1);
 connect(fetchOBF, mergeSources, 'main', 0, 2);
 connect(fetchManufacturer, mergeSources, 'main', 0, 3);
 connect(fetchReviews, mergeSources, 'main', 0, 4);
+connect(fetchPriceComparison, mergeSources, 'main', 0, 7);
 
 connect(mergeSources, buildSourceBundle);
 connect(buildSourceBundle, hasCanonicalUrl);
@@ -3062,6 +3305,7 @@ connect(assembleFinal, respond200);
   conflictsParser,
   verifyClaims,
   claimParser,
+  analyzeImage,
 ].forEach(target => connect(modelDet, target, 'ai_languageModel', 0, 0));
 
 [

@@ -1,4 +1,4 @@
-export type InputMode = 'product' | 'url' | 'barcode';
+export type InputMode = 'product' | 'url' | 'barcode' | 'image';
 export type ProofCartFeature =
   | 'conflict_alerts'
   | 'evidence_compare'
@@ -34,6 +34,19 @@ export interface PriceObservation {
   source_type: string;
   normalized_amount?: number | null;
   normalized_currency?: string;
+}
+
+export interface PriceComparisonOffer {
+  store: string;
+  title: string;
+  price_raw: string;
+  extracted_price: number | null;
+  currency: string;
+  link: string;
+  delivery: string;
+  rating: number | null;
+  reviews: number | null;
+  thumbnail: string;
 }
 
 export interface SpecEntry {
@@ -258,6 +271,9 @@ export interface ProductReportRecord {
   execution_source?: 'live_pipeline' | 'n8n_static_data';
   feature_executed?: ProofCartFeature | null;
   n8n_request_id?: string;
+  input_type?: 'text' | 'url' | 'barcode' | 'image' | null;
+  vision_summary?: string;
+  price_comparison?: PriceComparisonOffer[];
   localized?: Partial<Record<SupportedLanguage, PlainLanguageSummary>>;
 }
 
@@ -309,6 +325,9 @@ export interface CheckProductResponse {
   execution_source?: 'live_pipeline' | 'n8n_static_data';
   feature_executed?: ProofCartFeature | null;
   feature_summary?: Record<string, unknown> | null;
+  input_type?: 'text' | 'url' | 'barcode' | 'image' | null;
+  vision_summary?: string | null;
+  price_comparison?: PriceComparisonOffer[] | null;
 }
 
 export interface DisambiguationOption {
@@ -328,6 +347,10 @@ export interface CheckRequestDraft {
   value: string;
   category: RequestedCategory;
   language: SupportedLanguage;
+  imageBase64?: string;
+  imageMime?: 'image/jpeg' | 'image/png' | 'image/webp';
+  imagePreviewUrl?: string;
+  imageFileName?: string;
 }
 
 export interface HistoryEntry {

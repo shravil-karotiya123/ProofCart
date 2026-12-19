@@ -84,9 +84,19 @@ function buildWebhookPayload(draft: CheckRequestDraft) {
     language: draft.language,
   };
   const trimmed = draft.value.trim();
-  if (draft.mode === 'url') base.url = trimmed;
-  else if (draft.mode === 'barcode') base.barcode = trimmed;
-  else base.product = trimmed;
+  if (draft.mode === 'image' && draft.imageBase64) {
+    base.image_base64 = draft.imageBase64;
+    base.image_mime = draft.imageMime || 'image/jpeg';
+    if (trimmed && trimmed !== draft.imageFileName) {
+      base.product_hint = trimmed;
+    }
+  } else if (draft.mode === 'url') {
+    base.url = trimmed;
+  } else if (draft.mode === 'barcode') {
+    base.barcode = trimmed;
+  } else {
+    base.product = trimmed;
+  }
   return base;
 }
 
@@ -175,6 +185,14 @@ export async function runProductCheck(
       window.clearTimeout(timeoutId);
       signal?.removeEventListener('abort', onAbort);
     }
+  }
+
+  if (draft.mode === 'image') {
+    return {
+      kind: 'not_found',
+      message:
+        'Image scanning uses the live n8n pipeline (Gemini Vision + SerpAPI Shopping). Disable Sample mode in Settings and connect your webhook URL to scan product photos.',
+    };
   }
 
   const matches = findSampleMatches(draft);

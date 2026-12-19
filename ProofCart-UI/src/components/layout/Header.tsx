@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Barcode,
+  Camera,
   Globe,
   Heart,
   Menu,
@@ -11,9 +12,10 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { BrandMark, EDITORIAL_EASE } from '@/components/ui/Primitives';
-import { isValidWebhookUrl } from '@/lib/format';
+import { isValidBarcode, isValidHttpUrl, isValidWebhookUrl } from '@/lib/format';
 import { LANGUAGE_LABELS, UI_COPY } from '@/lib/i18n';
 import { cn } from '@/lib/cn';
+import type { PreparedProductImage } from '@/lib/image';
 import type { ProofCartSettings, SupportedLanguage } from '@/types/report';
 
 export type ActiveRoute = 'home' | 'progress' | 'report' | 'compare' | 'history';
@@ -30,6 +32,11 @@ interface HeaderProps {
   onQuickQueryChange: (val: string) => void;
   onQuickSearchSubmit: (val: string) => void;
   onBarcodeClick: () => void;
+  selectedImage: PreparedProductImage | null;
+  imageError: string | null;
+  onImageSelect: (file: File) => void;
+  onImageClear: () => void;
+  onImageSubmit: () => void;
   compareQueueCount: number;
 }
 
@@ -51,11 +58,27 @@ export function Header({
   onQuickQueryChange,
   onQuickSearchSubmit,
   onBarcodeClick,
+  selectedImage,
+  imageError,
+  onImageSelect,
+  onImageClear,
+  onImageSubmit,
   compareQueueCount,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const copy = UI_COPY[language];
   const isLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
+  const trimmedQuery = quickQuery.trim();
+  const detectedModeLabel = selectedImage
+    ? 'Image'
+    : trimmedQuery.length === 0
+      ? null
+      : isValidHttpUrl(trimmedQuery)
+        ? 'URL'
+        : isValidBarcode(trimmedQuery)
+          ? 'Barcode'
+          : 'Text';
 
   const handleNav = (route: 'home' | 'compare' | 'history') => {
     setMobileMenuOpen(false);
@@ -70,7 +93,7 @@ export function Header({
           <div className="flex items-center gap-2 min-w-0 truncate">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#FDF0B5]" aria-hidden="true" />
             <p className="truncate">
-              Verify any product before buying — paste a name, link, or barcode.{' '}
+              Verify any product before buying — paste a name, link, barcode, or photo.{' '}
               <span className="hidden md:inline font-semibold text-white">
                 Works across Amazon, Flipkart &amp; Nykaa
               </span>
@@ -197,22 +220,85 @@ export function Header({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (quickQuery.trim()) onQuickSearchSubmit(quickQuery.trim());
+                if (selectedImage) onImageSubmit();
+                else if (quickQuery.trim()) onQuickSearchSubmit(quickQuery.trim());
               }}
-              className="flex flex-1 items-center rounded-xl border border-[#CBD5E1] bg-white px-3 min-h-[46px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus-within:border-[#525CEB] focus-within:ring-2 focus-within:ring-[#525CEB]/15 transition-all"
+              className="flex flex-1 min-w-0 items-center rounded-xl border border-[#CBD5E1] bg-white px-3 min-h-[46px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus-within:border-[#525CEB] focus-within:ring-2 focus-within:ring-[#525CEB]/15 transition-all"
             >
-              <Search className="h-4.5 w-4.5 shrink-0 text-slate-400 mr-2.5" aria-hidden="true" />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                aria-label="Upload product photo"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) onImageSelect(file);
+                }}
+              />
+
+              {selectedImage ? (
+                <div className="relative mr-2.5 flex items-center shrink-0">
+                  <img
+                    src={selectedImage.previewUrl}
+                    alt={selectedImage.fileName}
+                    className="h-8 w-8 rounded-md border border-[#D7DAFE] object-cover bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={onImageClear}
+                    title="Remove selected image"
+                    aria-label="Remove selected product image"
+                    className="absolute -right-1.5 -top-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-slate-800 text-white hover:bg-red-600 transition-colors"
+                  >
+                    <X className="h-2.5 w-2.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <Search className="h-4.5 w-4.5 shrink-0 text-slate-400 mr-2.5" aria-hidden="true" />
+              )}
+
               <label htmlFor="global-search-input" className="sr-only">
-                Search for any product or paste a product link or barcode
+                {selectedImage
+                  ? 'Optional brand or model hint for the uploaded product image'
+                  : 'Search for any product or paste a product link or barcode'}
               </label>
               <input
                 id="global-search-input"
                 type="text"
                 value={quickQuery}
                 onChange={(e) => onQuickQueryChange(e.target.value)}
-                placeholder="Search any product (e.g. boAt Airdopes 141, Derma Co) or link"
+                onPaste={(e) => {
+                  const items = e.clipboardData?.items;
+                  if (!items) return;
+                  for (const item of Array.from(items)) {
+                    if (item.type.startsWith('image/')) {
+                      const file = item.getAsFile();
+                      if (file) {
+                        e.preventDefault();
+                        onImageSelect(file);
+                        return;
+                      }
+                    }
+                  }
+                }}
+                placeholder={
+                  selectedImage
+                    ? 'Optional hint (brand/model) or press Scan'
+                    : 'Search any product or food (e.g. Maggi, boAt Airdopes 141), link, or barcode'
+                }
                 className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-[14.5px] text-ink placeholder:text-slate-400 focus-visible:outline-none"
               />
+
+              {detectedModeLabel && (
+                <span
+                  title={`Will route through n8n "${detectedModeLabel}" branch`}
+                  className="hidden sm:inline-flex items-center rounded-md border border-[#D7DAFE] bg-[#EEF0FF] px-2 py-0.5 text-[11px] font-semibold text-[#4A47D5] mr-2 shrink-0"
+                >
+                  {detectedModeLabel}
+                </span>
+              )}
 
               {/* Compact "supports" badge cluster echoing Buyhatke screenshot */}
               <div className="hidden lg:flex items-center gap-1.5 px-3 border-r border-slate-200 mr-2 shrink-0">
@@ -233,6 +319,21 @@ export function Header({
 
               <button
                 type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Upload or scan a product photo"
+                aria-label="Upload product image to scan"
+                className={cn(
+                  'inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors mr-0.5 shrink-0',
+                  selectedImage
+                    ? 'bg-[#EEF0FF] text-[#4A47D5]'
+                    : 'text-[#525CEB] hover:bg-primary-soft'
+                )}
+              >
+                <Camera className="h-4.5 w-4.5" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
                 onClick={onBarcodeClick}
                 title="Scan or enter barcode"
                 aria-label="Enter barcode number"
@@ -245,7 +346,7 @@ export function Header({
                 type="submit"
                 className="min-h-[38px] rounded-lg bg-[#525CEB] px-3.5 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4340C8] transition-colors shrink-0"
               >
-                Check
+                {selectedImage ? 'Scan' : 'Check'}
               </button>
             </form>
 
@@ -264,6 +365,11 @@ export function Header({
               )}
             </button>
           </div>
+          {imageError && (
+            <p role="alert" className="-mt-1 pb-2 text-[12px] font-medium text-contradicted">
+              {imageError}
+            </p>
+          )}
         </div>
 
         {/* Mobile menu */}

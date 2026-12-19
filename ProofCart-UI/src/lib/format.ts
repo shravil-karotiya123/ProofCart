@@ -34,6 +34,7 @@ export function extractHostname(rawUrl: string | undefined | null): string {
 export function formatSourceKeyLabel(key: string): string {
   const map: Record<string, string> = {
     serpapi_marketplace: 'Marketplace listings',
+    serpapi_shopping: 'Cross-site price comparison',
     open_food_facts: 'Open Food Facts',
     open_beauty_facts: 'Open Beauty Facts',
     serpapi_manufacturer_reg: 'Manufacturer & regulatory',
@@ -41,6 +42,7 @@ export function formatSourceKeyLabel(key: string): string {
     firecrawl_canonical_page: 'Canonical product page',
     submitted_url: 'Submitted product page',
     barcode_open_food_facts: 'Open Food Facts barcode',
+    vision_scan: 'Scanned product image (Gemini Vision)',
   };
   return map[key] || key.replace(/_/g, ' ');
 }

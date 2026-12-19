@@ -5,6 +5,7 @@ import { SHOWCASE_PRODUCTS } from '@/data/showcaseCatalog';
 import { EvidenceRail } from '@/components/report/EvidenceRail';
 import { SafetyFlagsPanel } from '@/components/report/SafetyFlagsPanel';
 import { RedFlagsList } from '@/components/report/RedFlagsList';
+import { PriceComparisonPanel } from '@/components/report/PriceComparisonPanel';
 import { ClaimReviewList } from '@/components/report/ClaimReviewList';
 import { FactSheetTable } from '@/components/report/FactSheetTable';
 import { JargonPanel } from '@/components/report/JargonPanel';
@@ -32,10 +33,12 @@ function resolveProductLink(product: ProductReportRecord): string | null {
     if (matched?.productUrl) return matched.productUrl;
   }
   if (product.execution_source === 'live_pipeline') {
+    const liveOfferUrl = product.price_comparison?.find((o) => /^https?:\/\//i.test(o.link))?.link;
     const livePriceUrl = product.fact_sheet.price_observations.find((p) =>
       /^https?:\/\//i.test(p.source_url) && !/\.example\//i.test(p.source_url)
     )?.source_url;
     if (livePriceUrl) return livePriceUrl;
+    if (liveOfferUrl) return liveOfferUrl;
   }
   return null;
 }
@@ -229,6 +232,12 @@ export function ProductReportView({
             uncertaintyNotes={product.red_flags.uncertainty_notes}
             catalog={catalog}
             onJumpToSource={jumpToSource}
+          />
+
+          {/* 2b. Cross-site price comparison & scanned image summary */}
+          <PriceComparisonPanel
+            offers={product.price_comparison || []}
+            visionSummary={product.vision_summary}
           />
 
           {/* 3. Claim review with filter bar & expandable source quotes */}
