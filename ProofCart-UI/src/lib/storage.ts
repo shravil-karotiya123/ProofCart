@@ -3,11 +3,15 @@ import type { HistoryEntry, ProofCartSettings } from '@/types/report';
 const HISTORY_KEY = 'proofcart.history.v1';
 const SETTINGS_KEY = 'proofcart.settings.v1';
 const MAX_HISTORY = 24;
+const CURRENT_SETTINGS_VERSION = 2;
+
+const ENV_WEBHOOK_URL = (import.meta.env.VITE_N8N_WEBHOOK_URL || '').trim();
 
 const DEFAULT_SETTINGS: ProofCartSettings = {
-  webhookUrl: import.meta.env.VITE_N8N_WEBHOOK_URL || '',
-  preferSampleMode: !(import.meta.env.VITE_N8N_WEBHOOK_URL || '').trim(),
+  webhookUrl: ENV_WEBHOOK_URL,
+  preferSampleMode: !ENV_WEBHOOK_URL,
   defaultLanguage: 'en',
+  settingsVersion: CURRENT_SETTINGS_VERSION,
 };
 
 export function loadSettings(): ProofCartSettings {
@@ -15,16 +19,32 @@ export function loadSettings(): ProofCartSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<ProofCartSettings>;
+    const rawUrl = typeof parsed.webhookUrl === 'string' ? parsed.webhookUrl.trim() : '';
+    const lang: ProofCartSettings['defaultLanguage'] =
+      parsed.defaultLanguage === 'hi' || parsed.defaultLanguage === 'gu'
+        ? parsed.defaultLanguage
+        : 'en';
+
+    // One-time upgrade for browsers that saved empty v1 settings before .env was wired
+    if (!parsed.settingsVersion && !rawUrl && ENV_WEBHOOK_URL) {
+      const migrated: ProofCartSettings = {
+        webhookUrl: ENV_WEBHOOK_URL,
+        preferSampleMode: false,
+        defaultLanguage: lang,
+        settingsVersion: CURRENT_SETTINGS_VERSION,
+      };
+      saveSettings(migrated);
+      return migrated;
+    }
+
     return {
-      webhookUrl: typeof parsed.webhookUrl === 'string' ? parsed.webhookUrl : DEFAULT_SETTINGS.webhookUrl,
+      webhookUrl: rawUrl || DEFAULT_SETTINGS.webhookUrl,
       preferSampleMode:
         typeof parsed.preferSampleMode === 'boolean'
           ? parsed.preferSampleMode
           : DEFAULT_SETTINGS.preferSampleMode,
-      defaultLanguage:
-        parsed.defaultLanguage === 'hi' || parsed.defaultLanguage === 'gu'
-          ? parsed.defaultLanguage
-          : 'en',
+      defaultLanguage: lang,
+      settingsVersion: CURRENT_SETTINGS_VERSION,
     };
   } catch {
     return DEFAULT_SETTINGS;

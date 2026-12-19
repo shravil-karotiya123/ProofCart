@@ -2,8 +2,10 @@
 
 n8n orchestration pipeline for consumer protection against misleading, conflicting, or incomplete product information.
 
-## Pipeline Stages (47 nodes)
-1. **Input & Validation** — `POST /check-product` accepts a single product (`product`, `url`, or `barcode`) or `products` (1–3 items for comparison), plus optional `category` (`auto` | `electronics` | `cosmetics` | `packaged_food`) and `language` (`en` | `hi` | `gu`).
+## Pipeline Stages (49 nodes)
+1. **Input, Validation & Route** — `POST /check-product` accepts either:
+   - **Live check:** `{ product | url | barcode, category?, language? }` or `{ products: [...], category?, language? }` (1–3 items).
+   - **Static website feature check:** `{ feature: "conflict_alerts" | "evidence_compare" | "claim_verifier" | "source_fact_sheet", language?, static_product | static_products }` — processed deterministically inside n8n (`Process Static Feature Audit`) without burning SerpAPI/Firecrawl quota.
 2. **Input Resolution** — Routes URLs (Firecrawl v2 scrape), barcodes (Open Food Facts v2 API), and text into Gemini (`models/gemini-3.1-flash-lite`) to normalize brand, model, variant, category, and search queries.
 3. **Multi-Source Collection** — Parallel HTTP branches for Marketplace Search (SerpAPI `gl=in`), Open Food Facts, Open Beauty Facts, Manufacturer/Regulatory Search (SerpAPI), and Community Reviews (SerpAPI), plus canonical page scraping via Firecrawl v2 (`https://api.firecrawl.dev/v2/scrape`).
 4. **Structured Extraction & Normalization** — Strict JSON Schema extraction with `autoFix: true` and per-field `source_url` tagging; unit normalization (`mAh`, `ml`, `g`, `GB`, `hours`, `minutes`, `INR`).
@@ -45,7 +47,9 @@ node validate_workflow_json.js
 node simulate_workflow.js
 ```
 
-## Example Request
+## Example Requests
+
+Live multi-product comparison:
 ```json
 {
   "products": [
@@ -53,5 +57,18 @@ node simulate_workflow.js
     { "product": "Noise Buds VS104", "category": "electronics" }
   ],
   "language": "en"
+}
+```
+
+Static UI feature check (`conflict_alerts` | `claim_verifier` | `source_fact_sheet` | `evidence_compare`):
+```json
+{
+  "feature": "conflict_alerts",
+  "language": "en",
+  "static_product": {
+    "canonical_name": "boAt Airdopes 141 TWS Earbuds (Bold Black)",
+    "category": "electronics",
+    "fact_sheet": { "...": "from ProofCart-UI static data" }
+  }
 }
 ```

@@ -235,6 +235,122 @@ const code502 = evalExpr(r5xx.parameters.options.responseCode, { error: { messag
 const code500 = evalExpr(r5xx.parameters.options.responseCode, { error: { message: 'boom' } }, state);
 assert(code504 === 504 && code503 === 503 && code502 === 502 && code500 === 500, '5xx status mapping wrong');
 
-console.log('ALL RUNTIME SIMULATIONS PASSED!');
+// Test F: Static UI feature routes (all 4 functions + invalid feature check)
+const sampleProdA = {
+  canonical_name: 'boAt Airdopes 141 TWS Earbuds (Bold Black)',
+  category: 'electronics',
+  fact_sheet: {
+    brand: 'boAt',
+    model: 'Airdopes 141',
+    variant: 'Bold Black',
+    price_observations: [
+      { amount: 1099, normalized_amount: 1099, raw: '₹1,099', source_url: 'https://www.amazon.in/dp/B094H74N8R', source_type: 'marketplace' },
+      { amount: 1499, normalized_amount: 1499, raw: '₹1,499', source_url: 'https://www.flipkart.com/boat-airdopes-141', source_type: 'marketplace' },
+    ],
+    manufacturer_info: { name: 'Imagine Marketing Ltd', source_url: 'https://www.boat-lifestyle.com/products/airdopes-141' },
+    warranty: { value: '1 year domestic warranty', source_url: 'https://www.boat-lifestyle.com/products/airdopes-141' },
+    expiry_or_shelf_life: { value: '', source_url: '' },
+    specs: [
+      { name: 'Total playback (Amazon)', value: '42', unit: 'hours', normalized_value: 42, normalized_unit: 'hours', canonical_key: 'battery_hours', source_url: 'https://www.amazon.in/dp/B094H74N8R', source_type: 'marketplace' },
+      { name: 'Total playback (Flipkart)', value: '30', unit: 'hours', normalized_value: 30, normalized_unit: 'hours', canonical_key: 'battery_hours', source_url: 'https://www.flipkart.com/boat-airdopes-141', source_type: 'marketplace' },
+    ],
+    ingredients: [],
+    allergens: [],
+    nutrition_facts: [],
+    certifications: [],
+    claims: [
+      { claim_text: 'Unverified ultra-fast charge claim', claim_type: 'performance', source_url: 'https://www.amazon.in/dp/B094H74N8R', source_type: 'marketplace' },
+    ],
+  },
+  verified_claims: [
+    { claim_text: 'IPX4 splash resistant', claim_type: 'performance', claim_source_url: 'https://www.amazon.in/dp/B094H74N8R', verdict: 'Supported', severity: 'low', could_not_verify: false, reasoning: 'Confirmed', evidence_quotes: [], missing_evidence: [] },
+    { claim_text: 'ANC blocks ambient noise', claim_type: 'performance', claim_source_url: 'https://www.flipkart.com/boat-airdopes-141', verdict: 'Contradicted', severity: 'high', could_not_verify: false, reasoning: 'ENx only', evidence_quotes: [], missing_evidence: [] },
+  ],
+  red_flags: {
+    flags: [
+      { flag_type: 'missing_info', severity: 'low', is_safety_flag: false, field: 'case_mah', message: 'Missing mAh', could_not_verify: true, source_evidence: [] },
+      { flag_type: 'safety_missing_info', severity: 'critical', is_safety_flag: true, field: 'certifications', message: 'Missing BIS', could_not_verify: true, source_evidence: [] },
+    ],
+    uncertainty_notes: [],
+  },
+  source_health: { serpapi_marketplace: { status: 'ok', count: 2, error: null } },
+  trust_score: {
+    overall_score: 56,
+    breakdown: {
+      completeness_score: { value: 88, weight: 0.35, present: 7, total: 8 },
+      claim_support_score: { value: 25, weight: 0.30, status: 'verified' },
+      source_agreement_score: { value: 50, weight: 0.20, status: 'cross_checked', numeric_conflicts: 1, semantic_conflicts: 1 },
+      freshness_score: { value: 100, weight: 0.15, status: 'fresh', days_since_update: 10 },
+      safety_penalty: { value: 10, critical_safety_flags: 1, missing_certifications: 1, max_cap: 30 },
+    },
+  },
+  plain_language: { language: 'en', what_this_means_for_you: 'Sample summary', jargon_explanations: [], top_takeaways: [], safety_highlights: [] },
+  localized: { hi: { language: 'hi', what_this_means_for_you: 'हिंदी सारांश', jargon_explanations: [], top_takeaways: [], safety_highlights: [] } },
+};
+const sampleProdB = {
+  ...sampleProdA,
+  canonical_name: 'Noise Buds VS104 Max TWS Earbuds',
+  fact_sheet: { ...sampleProdA.fact_sheet, brand: 'Noise', model: 'Buds VS104 Max', certifications: [{ name: 'BIS CRS', code_or_number: 'R-41208341', source_url: 'https://www.gonoise.com/x', source_type: 'regulatory' }] },
+  red_flags: { flags: [], uncertainty_notes: [] },
+  verified_claims: [{ claim_text: '25 dB ANC', claim_type: 'performance', claim_source_url: 'https://www.gonoise.com/x', verdict: 'Supported', severity: 'low', could_not_verify: false, reasoning: 'Confirmed', evidence_quotes: [], missing_evidence: [] }],
+  trust_score: {
+    overall_score: 91,
+    breakdown: {
+      completeness_score: { value: 100, weight: 0.35, present: 8, total: 8 },
+      claim_support_score: { value: 100, weight: 0.30, status: 'verified' },
+      source_agreement_score: { value: 100, weight: 0.20, status: 'cross_checked', numeric_conflicts: 0, semantic_conflicts: 0 },
+      freshness_score: { value: 100, weight: 0.15, status: 'fresh', days_since_update: 5 },
+      safety_penalty: { value: 0, critical_safety_flags: 0, missing_certifications: 0, max_cap: 30 },
+    },
+  },
+};
+
+const badFeat = evalExpr(badValExpr, {}, { 'Receive Product Check': [{ json: { body: { feature: 'unknown_fn', static_product: sampleProdA } } }] });
+assert(badFeat.valid === false && badFeat.isStaticFeature === true, 'Invalid feature should fail validation');
+
+const badCompare = evalExpr(badValExpr, {}, { 'Receive Product Check': [{ json: { body: { feature: 'evidence_compare', static_products: [sampleProdA] } } }] });
+assert(badCompare.valid === false, 'evidence_compare with 1 product should fail validation');
+
+// 1. conflict_alerts
+const cfState = { 'Receive Product Check': [{ json: { body: { feature: 'conflict_alerts', language: 'hi', static_product: sampleProdA } } }] };
+const cfVal = evalExpr(badValExpr, {}, cfState);
+assert(cfVal.valid === true && cfVal.isStaticFeature === true && cfVal.feature === 'conflict_alerts', 'conflict_alerts validation failed');
+cfState['Validate Request Payload'] = [{ json: { validation: cfVal } }];
+const cfRes = runCode('Process Static Feature Audit', [], cfState)[0].json;
+assert(cfRes.feature_executed === 'conflict_alerts' && cfRes.execution_source === 'n8n_static_data', 'conflict_alerts metadata wrong');
+assert(cfRes.red_flag_report.flags[0].is_safety_flag === true, 'Safety flag must sort first');
+assert(cfRes.red_flag_report.flags.some(f => f.flag_type === 'numeric_conflict'), 'Should auto-detect battery_hours conflict');
+assert(cfRes.red_flag_report.flags.some(f => f.flag_type === 'price_variance'), 'Should auto-detect price variance');
+assert(cfRes.plain_language.language === 'hi', 'Should localize static plain_language to hi');
+
+// 2. evidence_compare
+const ecState = { 'Receive Product Check': [{ json: { body: { feature: 'evidence_compare', language: 'en', static_products: [sampleProdA, sampleProdB] } } }] };
+const ecVal = evalExpr(badValExpr, {}, ecState);
+assert(ecVal.valid === true && ecVal.isStaticFeature === true && ecVal.feature === 'evidence_compare', 'evidence_compare validation failed');
+ecState['Validate Request Payload'] = [{ json: { validation: ecVal } }];
+const ecRes = runCode('Process Static Feature Audit', [], ecState)[0].json;
+assert(ecRes.mode === 'comparison' && ecRes.comparison.matrix.rows.length === 15, 'evidence_compare matrix rows mismatch');
+assert(ecRes.comparison.evidence_leader.products[0].includes('Noise'), 'evidence_compare leader mismatch');
+
+// 3. claim_verifier
+const cvState = { 'Receive Product Check': [{ json: { body: { feature: 'claim_verifier', language: 'en', static_product: sampleProdA } } }] };
+const cvVal = evalExpr(badValExpr, {}, cvState);
+cvState['Validate Request Payload'] = [{ json: { validation: cvVal } }];
+const cvRes = runCode('Process Static Feature Audit', [], cvState)[0].json;
+assert(cvRes.verified_claims.length === 3, 'claim_verifier should include unverified fact_sheet claim');
+assert(cvRes.verified_claims[0].verdict === 'Contradicted', 'claim_verifier should sort Contradicted first');
+
+// 4. source_fact_sheet
+const sfState = { 'Receive Product Check': [{ json: { body: { feature: 'source_fact_sheet', language: 'en', static_product: sampleProdA } } }] };
+const sfVal = evalExpr(badValExpr, {}, sfState);
+sfState['Validate Request Payload'] = [{ json: { validation: sfVal } }];
+const sfRes = runCode('Process Static Feature Audit', [], sfState)[0].json;
+assert(sfRes.products[0].sources_catalog.length >= 2 && sfRes.products[0].sources_catalog[0].id === 'S1', 'source_fact_sheet catalog normalization failed');
+
+console.log('ALL RUNTIME SIMULATIONS PASSED (LIVE + 4 STATIC FEATURES)!');
 console.log('Sample boAt score breakdown:', JSON.stringify(agg[0].json.trust_score));
 console.log('Sample Noise score breakdown:', JSON.stringify(agg[1].json.trust_score));
+console.log('Static conflict_alerts summary:', JSON.stringify(cfRes.feature_summary));
+console.log('Static evidence_compare summary:', JSON.stringify(ecRes.feature_summary));
+console.log('Static claim_verifier summary:', JSON.stringify(cvRes.feature_summary));
+console.log('Static source_fact_sheet summary:', JSON.stringify(sfRes.feature_summary));

@@ -102,7 +102,14 @@ export function ProductReportView({
 
       {/* Honest data provenance / partial coverage alerts */}
       <div className="mt-5 flex flex-col gap-3">
-        {product.is_sample && <SampleDataNotice onConfigureLive={onOpenSettings} />}
+        {product.is_sample && (
+          <SampleDataNotice
+            onConfigureLive={onOpenSettings}
+            executionSource={product.execution_source}
+            requestId={product.n8n_request_id}
+            featureExecuted={product.feature_executed}
+          />
+        )}
 
         {failedSources.length > 0 && (
           <div

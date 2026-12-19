@@ -8,13 +8,15 @@ import {
   MinusCircle,
   ShieldCheck,
 } from 'lucide-react';
+import { isValidWebhookUrl } from '@/lib/format';
 import { UI_COPY } from '@/lib/i18n';
-import type { ProofCartSettings, SupportedLanguage } from '@/types/report';
+import type { ProofCartFeature, ProofCartSettings, SupportedLanguage } from '@/types/report';
 
 interface BuyhatkeHeroProps {
   language: SupportedLanguage;
   settings: ProofCartSettings;
   onOpenSample: (sampleId: string) => void;
+  onOpenFeature: (feature: Exclude<ProofCartFeature, 'evidence_compare'>, sampleId: string) => void;
   onOpenCompareSample: (ids: string[]) => void;
   onOpenSettings: () => void;
   onFocusSearch: () => void;
@@ -34,13 +36,14 @@ export function BuyhatkeHero({
   language,
   settings,
   onOpenSample,
+  onOpenFeature,
   onOpenCompareSample,
   onOpenSettings,
   onFocusSearch,
 }: BuyhatkeHeroProps) {
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const copy = UI_COPY[language];
-  const isLive = !settings.preferSampleMode && /^https?:\/\//i.test(settings.webhookUrl.trim());
+  const isLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
 
   const scrollCarousel = () => {
     carouselRef.current?.scrollBy({ left: 320, behavior: 'smooth' });
@@ -109,14 +112,14 @@ export function BuyhatkeHero({
               <div className="mt-4 flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => onOpenSample('dermaglow-spf50')}
+                  onClick={() => onOpenFeature('conflict_alerts', 'dermaglow-spf50')}
                   className="text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2"
                 >
                   View Sample
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenSample('boat-airdopes-141')}
+                  onClick={() => onOpenFeature('conflict_alerts', 'boat-airdopes-141')}
                   className="min-w-[116px] rounded-xl bg-[#525CEB] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
                 >
                   Try It
@@ -203,14 +206,14 @@ export function BuyhatkeHero({
               <div className="mt-4 flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => onOpenSample('nutricrunch-granola')}
+                  onClick={() => onOpenFeature('claim_verifier', 'nutricrunch-granola')}
                   className="text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2"
                 >
                   Food Demo
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenSample('dermaglow-spf50')}
+                  onClick={() => onOpenFeature('claim_verifier', 'dermaglow-spf50')}
                   className="min-w-[116px] rounded-xl bg-[#525CEB] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
                 >
                   Try It
@@ -258,7 +261,7 @@ export function BuyhatkeHero({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenSample('lg-qned-ai-tv')}
+                  onClick={() => onOpenFeature('source_fact_sheet', 'lg-qned-ai-tv')}
                   className="min-w-[116px] rounded-xl bg-[#525CEB] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm"
                 >
                   Try It

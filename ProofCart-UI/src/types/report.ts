@@ -1,4 +1,9 @@
 export type InputMode = 'product' | 'url' | 'barcode';
+export type ProofCartFeature =
+  | 'conflict_alerts'
+  | 'evidence_compare'
+  | 'claim_verifier'
+  | 'source_fact_sheet';
 export type ProductCategory = 'electronics' | 'cosmetics' | 'packaged_food';
 export type RequestedCategory = 'auto' | ProductCategory;
 export type SupportedLanguage = 'en' | 'hi' | 'gu';
@@ -247,6 +252,10 @@ export interface ProductReportRecord {
   /** Present when loaded from built-in sample dataset */
   is_sample?: boolean;
   sample_id?: string;
+  /** Present when processed through the production n8n webhook */
+  execution_source?: 'live_pipeline' | 'n8n_static_data';
+  feature_executed?: ProofCartFeature | null;
+  n8n_request_id?: string;
   localized?: Partial<Record<SupportedLanguage, PlainLanguageSummary>>;
 }
 
@@ -295,6 +304,9 @@ export interface CheckProductResponse {
     scoring_formula: string;
   };
   is_sample?: boolean;
+  execution_source?: 'live_pipeline' | 'n8n_static_data';
+  feature_executed?: ProofCartFeature | null;
+  feature_summary?: Record<string, unknown> | null;
 }
 
 export interface DisambiguationOption {
@@ -335,4 +347,5 @@ export interface ProofCartSettings {
   webhookUrl: string;
   preferSampleMode: boolean;
   defaultLanguage: SupportedLanguage;
+  settingsVersion?: number;
 }

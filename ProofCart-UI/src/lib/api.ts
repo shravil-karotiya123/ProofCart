@@ -11,6 +11,7 @@ import type {
   CheckRequestDraft,
   DisambiguationOption,
   ProductReportRecord,
+  ProofCartFeature,
   ProofCartSettings,
   RequestedCategory,
   SupportedLanguage,
@@ -157,7 +158,14 @@ export async function runProductCheck(
         throw new Error('The webhook returned an unexpected response format.');
       }
 
-      return { kind: 'report', response: { ...data, is_sample: false } as CheckProductResponse };
+      return {
+        kind: 'report',
+        response: {
+          ...data,
+          execution_source: data.execution_source || 'live_pipeline',
+          is_sample: Boolean(data.is_sample),
+        } as CheckProductResponse,
+      };
     } finally {
       window.clearTimeout(timeoutId);
       signal?.removeEventListener('abort', onAbort);
@@ -186,17 +194,138 @@ export async function runProductCheck(
   return { kind: 'report', response };
 }
 
+export async function runFeatureCheck(
+  feature: Exclude<ProofCartFeature, 'evidence_compare'>,
+  sampleId: string,
+  language: SupportedLanguage,
+  settings: ProofCartSettings,
+  signal?: AbortSignal
+): Promise<CheckProductResponse | null> {
+  const staticResp = createAnySampleResponse(sampleId, language);
+  if (!staticResp || !staticResp.products[0]) return null;
+
+  const useLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
+  if (!useLive) {
+    return staticResp;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    const res = await fetch(settings.webhookUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        feature,
+        language,
+        static_product: staticResp.products[0],
+      }),
+      signal: controller.signal,
+    });
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg =
+        data?.message ||
+        `n8n webhook returned HTTP ${res.status} while running ${feature.replace(/_/g, ' ')}.`;
+      throw new Error(msg);
+    }
+
+    if (!data || !Array.isArray(data.products) || data.products.length === 0) {
+      throw new Error('The n8n webhook returned an unexpected response format.');
+    }
+
+    const requestId = String(data.request_id || '');
+    const enrichedProducts = data.products.map((p: ProductReportRecord) => ({
+      ...p,
+      is_sample: true,
+      execution_source: data.execution_source || 'n8n_static_data',
+      feature_executed: data.feature_executed || feature,
+      n8n_request_id: requestId || p.n8n_request_id,
+    }));
+
+    return {
+      ...data,
+      products: enrichedProducts,
+      is_sample: true,
+      execution_source: data.execution_source || 'n8n_static_data',
+      feature_executed: data.feature_executed || feature,
+    } as CheckProductResponse;
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 export async function runComparisonCheck(
   items: Array<{ sample_id?: string; product?: string; category?: RequestedCategory }>,
   language: SupportedLanguage,
-  settings: ProofCartSettings
+  settings: ProofCartSettings,
+  signal?: AbortSignal
 ): Promise<CheckProductResponse> {
   const useLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
   const allSample = items.every((i) => Boolean(i.sample_id));
 
+  if (useLive && allSample) {
+    const staticProducts: ProductReportRecord[] = items
+      .slice(0, 3)
+      .map((item, idx) => {
+        if (!item.sample_id) return null;
+        const single = buildShowcaseReport(item.sample_id);
+        if (!single) return null;
+        return { ...localizeProduct(single, language), product_index: idx };
+      })
+      .filter((p): p is ProductReportRecord => p !== null);
+
+    if (staticProducts.length >= 2) {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+      const onAbort = () => controller.abort();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        const res = await fetch(settings.webhookUrl.trim(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            feature: 'evidence_compare',
+            language,
+            static_products: staticProducts,
+          }),
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !Array.isArray(data.products)) {
+          throw new Error(data?.message || `Comparison could not be generated (HTTP ${res.status}).`);
+        }
+        const requestId = String(data.request_id || '');
+        return {
+          ...data,
+          products: data.products.map((p: ProductReportRecord) => ({
+            ...p,
+            is_sample: true,
+            execution_source: data.execution_source || 'n8n_static_data',
+            feature_executed: data.feature_executed || 'evidence_compare',
+            n8n_request_id: requestId || p.n8n_request_id,
+          })),
+          is_sample: true,
+          execution_source: data.execution_source || 'n8n_static_data',
+          feature_executed: data.feature_executed || 'evidence_compare',
+        } as CheckProductResponse;
+      } finally {
+        window.clearTimeout(timeoutId);
+        signal?.removeEventListener('abort', onAbort);
+      }
+    }
+  }
+
   if (useLive && !allSample) {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 120000);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const res = await fetch(settings.webhookUrl.trim(), {
         method: 'POST',
@@ -214,9 +343,14 @@ export async function runComparisonCheck(
       if (!res.ok || !data || !Array.isArray(data.products)) {
         throw new Error(data?.message || `Comparison could not be generated (HTTP ${res.status}).`);
       }
-      return { ...data, is_sample: false } as CheckProductResponse;
+      return {
+        ...data,
+        execution_source: data.execution_source || 'live_pipeline',
+        is_sample: false,
+      } as CheckProductResponse;
     } finally {
       window.clearTimeout(timeoutId);
+      signal?.removeEventListener('abort', onAbort);
     }
   }
 

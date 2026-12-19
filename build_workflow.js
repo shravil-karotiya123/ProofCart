@@ -136,13 +136,15 @@ addNode({
   name: 'Workflow Guide',
   type: 'n8n-nodes-base.stickyNote',
   typeVersion: 1,
-  position: [0, -160],
+  position: [0, -240],
   parameters: {
     content: [
       '## AI-Powered Product Truth Checker (Full 8-Stage Pipeline)',
-      'Receives POST `/check-product` with a product name, URL, barcode, or `products` array (1-3 items for side-by-side comparison), plus optional `category` (`auto` | `electronics` | `cosmetics` | `packaged_food`) and `language` (`en` | `hi` | `gu`).',
+      'Receives POST `/check-product` with either:',
+      '- **Live check:** `{ product | url | barcode, category?, language? }` or `{ products: [...], category?, language? }` (1-3 items)',
+      '- **Static website feature check:** `{ feature: "conflict_alerts" | "evidence_compare" | "claim_verifier" | "source_fact_sheet", language?, static_product | static_products }`',
       '',
-      '**Pipeline:** Input Validation -> Input Resolution (URL/Barcode/Text) -> 5-Source Parallel Collection + Firecrawl v2 Scrape -> Structured Extraction & Unit Normalization -> Category Gap, Numeric/Semantic Conflict & Freshness Detection -> Per-Claim Verification (Supported / Unsupported / Contradicted / Vague) -> Plain-Language Jargon & Translation -> Transparent Trust Score & Fair Comparison Matrix -> JSON Response.',
+      '**Pipeline:** Input Validation -> Route (Static Feature Audit vs Live 8-Stage Pipeline) -> 5-Source Collection + Firecrawl v2 Scrape -> Structured Extraction & Unit Normalization -> Category Gap, Numeric/Semantic Conflict & Freshness Detection -> Per-Claim Verification -> Plain-Language Jargon & Translation -> Transparent Trust Score & Fair Comparison Matrix -> JSON Response.',
       '',
       '**Credentials to configure (attach in each node before activating):**',
       '1. **Google Gemini** (`googlePalmApi`, or n8n Cloud Gateway credits) — on `Gemini Model (Deterministic)` & `Gemini Model (Narrative)` (`models/gemini-3.1-flash-lite`)',
@@ -151,7 +153,7 @@ addNode({
       '*(Open Food Facts & Open Beauty Facts are free APIs and require no credentials.)*',
     ].join('\n'),
     width: 960,
-    height: 336,
+    height: 360,
     color: 7,
   },
 });
@@ -182,12 +184,15 @@ const validatorExpression = `={{ (() => {
   const body = $('Receive Product Check').item.json.body ?? {};
   const REQUIRED_SCHEMA = {
     type: "object",
-    description: "Provide either product, url, barcode, OR a products array (1-3 entries).",
+    description: "Provide either product, url, barcode, products array (1-3 entries), OR a static feature request ({ feature, static_product | static_products }).",
     properties: {
       product: { type: "string", description: "Product name text, e.g. 'Boat Airdopes 141'" },
       url: { type: "string", description: "Direct http/https product page URL" },
       barcode: { type: "string", description: "6-14 digit EAN/UPC barcode string" },
       products: { type: "array", description: "1 to 3 product strings or { product, url, barcode, category } objects for fair comparison" },
+      feature: { type: "string", enum: ["conflict_alerts", "evidence_compare", "claim_verifier", "source_fact_sheet"], description: "Optional static UI feature route processed inside n8n" },
+      static_product: { type: "object", description: "Static product record from website data for conflict_alerts, claim_verifier, or source_fact_sheet" },
+      static_products: { type: "array", description: "2 to 3 static product records from website data for evidence_compare" },
       category: { type: "string", enum: ["auto", "electronics", "cosmetics", "packaged_food"], description: "Optional product category checklist" },
       language: { type: "string", enum: ["en", "hi", "gu"], description: "Optional plain-language output locale (default: en)" }
     }
@@ -196,6 +201,61 @@ const validatorExpression = `={{ (() => {
   const details = {};
   const allowedCategories = ["auto", "electronics", "cosmetics", "packaged_food"];
   const allowedLanguages = ["en", "hi", "gu"];
+  const allowedFeatures = ["conflict_alerts", "evidence_compare", "claim_verifier", "source_fact_sheet"];
+
+  if (body.language !== undefined && allowedLanguages.indexOf(String(body.language).toLowerCase()) === -1) {
+    errors.push('Field "language" must be one of: ' + allowedLanguages.join(", ") + '.');
+    details.language = "Unsupported language";
+  }
+
+  const hasFeatureField = body.feature !== undefined && body.feature !== null && String(body.feature).trim() !== "";
+  if (hasFeatureField) {
+    const feature = String(body.feature).trim().toLowerCase();
+    if (allowedFeatures.indexOf(feature) === -1) {
+      errors.push('Field "feature" must be one of: ' + allowedFeatures.join(", ") + '.');
+      details.feature = "Unsupported feature";
+    } else if (feature === "evidence_compare") {
+      if (!Array.isArray(body.static_products) || body.static_products.length < 2 || body.static_products.length > 3) {
+        errors.push('Field "static_products" must be an array of 2 to 3 product objects for evidence_compare.');
+        details.static_products = "Expected 2 to 3 static product objects";
+      } else {
+        body.static_products.forEach((entry, idx) => {
+          if (!entry || typeof entry !== "object" || typeof entry.canonical_name !== "string" || !entry.canonical_name.trim() || (!entry.fact_sheet && !entry.trust_score)) {
+            errors.push('static_products[' + idx + '] must be an object with canonical_name and fact_sheet/trust_score.');
+            details['static_products[' + idx + ']'] = "Invalid static product record";
+          }
+        });
+      }
+    } else {
+      const sp = body.static_product;
+      if (!sp || typeof sp !== "object" || Array.isArray(sp) || typeof sp.canonical_name !== "string" || !sp.canonical_name.trim() || !sp.fact_sheet || typeof sp.fact_sheet !== "object") {
+        errors.push('Field "static_product" must be a product object with canonical_name and fact_sheet.');
+        details.static_product = "Missing or invalid static_product record";
+      }
+    }
+
+    if (errors.length > 0) {
+      return {
+        valid: false,
+        isStaticFeature: true,
+        feature,
+        validationError: "Validation failed (" + errors.length + " issue(s)): " + errors.join(" | "),
+        details,
+        requiredSchema: REQUIRED_SCHEMA,
+        requestId: $execution.id
+      };
+    }
+
+    return {
+      valid: true,
+      isStaticFeature: true,
+      feature,
+      validationError: null,
+      details: {},
+      requiredSchema: REQUIRED_SCHEMA,
+      requestId: $execution.id
+    };
+  }
 
   const hasSingleProduct = typeof body.product === "string" && body.product.trim().length >= 2;
   const hasSingleUrl = typeof body.url === "string" && /^https?:\\/\\/\\S+/i.test(body.url.trim());
@@ -203,7 +263,7 @@ const validatorExpression = `={{ (() => {
   const hasProductsArray = Array.isArray(body.products) && body.products.length > 0;
 
   if (!hasSingleProduct && !hasSingleUrl && !hasSingleBarcode && !hasProductsArray) {
-    errors.push('Provide one of: "product" (string, min 2 chars), "url" (http/https URL), "barcode" (6-14 digits), or "products" (non-empty array, max 3).');
+    errors.push('Provide one of: "product" (string, min 2 chars), "url" (http/https URL), "barcode" (6-14 digits), "products" (non-empty array, max 3), or "feature" with static website data.');
     details.input = "Missing valid product identifier";
   }
 
@@ -256,14 +316,11 @@ const validatorExpression = `={{ (() => {
     details.category = "Unsupported category";
   }
 
-  if (body.language !== undefined && allowedLanguages.indexOf(String(body.language).toLowerCase()) === -1) {
-    errors.push('Field "language" must be one of: ' + allowedLanguages.join(", ") + '.');
-    details.language = "Unsupported language";
-  }
-
   if (errors.length > 0) {
     return {
       valid: false,
+      isStaticFeature: false,
+      feature: null,
       validationError: "Validation failed (" + errors.length + " issue(s)): " + errors.join(" | "),
       details,
       requiredSchema: REQUIRED_SCHEMA,
@@ -273,6 +330,8 @@ const validatorExpression = `={{ (() => {
 
   return {
     valid: true,
+    isStaticFeature: false,
+    feature: null,
     validationError: null,
     details: {},
     requiredSchema: REQUIRED_SCHEMA,
@@ -336,6 +395,443 @@ const ifValid = addNode({
       looseTypeValidation: false,
     },
   },
+});
+
+const ifStatic = addNode({
+  name: 'Is Static Feature Request?',
+  type: 'n8n-nodes-base.if',
+  typeVersion: 2,
+  position: [X_STEP * 2, Y_CENTER - 180],
+  parameters: {
+    conditions: {
+      options: {
+        caseSensitive: true,
+        leftValue: '',
+        typeValidation: 'strict',
+      },
+      conditions: [
+        {
+          id: uuid(),
+          leftValue: "={{ $('Validate Request Payload').item.json.validation.isStaticFeature }}",
+          rightValue: true,
+          operator: {
+            type: 'boolean',
+            operation: 'equals',
+          },
+        },
+      ],
+      combinator: 'and',
+    },
+    options: {
+      ignoreCase: true,
+      looseTypeValidation: false,
+    },
+  },
+  notes: 'Routes static UI feature checks (conflict_alerts, evidence_compare, claim_verifier, source_fact_sheet) to deterministic n8n audit without spending external API quota.',
+});
+
+const processStaticCode = `const body = $('Receive Product Check').first().json.body ?? {};
+const validation = $('Validate Request Payload').first().json.validation ?? {};
+const feature = String(validation.feature || body.feature || 'source_fact_sheet').toLowerCase();
+const language = ['en', 'hi', 'gu'].includes(String(body.language || 'en').toLowerCase())
+  ? String(body.language || 'en').toLowerCase()
+  : 'en';
+const requestId = String(validation.requestId || $execution.id || Date.now());
+const nowIso = new Date().toISOString();
+const FORMULA = 'clamp(0, 100, round(0.35*completeness + 0.30*claim_support + 0.20*source_agreement + 0.15*freshness - safety_penalty))';
+const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
+const VERDICT_RANK = { Contradicted: 0, Unsupported: 1, Vague: 2, Supported: 3 };
+
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, n));
+}
+
+function clone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function extractHost(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return 'source';
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\\./i, '');
+  } catch (e) {
+    return rawUrl;
+  }
+}
+
+function buildSourcesCatalog(product) {
+  if (Array.isArray(product.sources_catalog) && product.sources_catalog.length > 0) {
+    return product.sources_catalog.map((s, idx) => ({
+      id: s.id || ('S' + (idx + 1)),
+      source_key: s.source_key || s.source_type || 'source',
+      source_type: s.source_type || 'source',
+      publisher: s.publisher || extractHost(s.url),
+      title: s.title || extractHost(s.url),
+      url: s.url || '',
+      retrieved_at: s.retrieved_at || (product.fact_sheet && product.fact_sheet.date_scraped) || nowIso,
+      published_date: s.published_date,
+      status: s.status || 'ok',
+      excerpt: s.excerpt,
+    }));
+  }
+
+  const seen = new Map();
+  const push = (url, sourceType, titleHint) => {
+    if (!url || !/^https?:\\/\\//i.test(url) || seen.has(url)) return;
+    const host = extractHost(url);
+    seen.set(url, {
+      id: 'S' + (seen.size + 1),
+      source_key: sourceType || 'source',
+      source_type: sourceType || 'source',
+      publisher: host,
+      title: titleHint || host,
+      url,
+      retrieved_at: (product.fact_sheet && product.fact_sheet.date_scraped) || nowIso,
+      status: 'ok',
+    });
+  };
+  const fs = product.fact_sheet || {};
+  if (fs.manufacturer_info && fs.manufacturer_info.source_url) push(fs.manufacturer_info.source_url, 'manufacturer', fs.manufacturer_info.name);
+  (fs.specs || []).forEach(s => push(s.source_url, s.source_type, s.name));
+  (fs.price_observations || []).forEach(p => push(p.source_url, p.source_type, p.raw));
+  (fs.certifications || []).forEach(c => push(c.source_url, c.source_type, c.name));
+  (fs.ingredients || []).forEach(i => push(i.source_url, 'ingredient_source', i.name));
+  (fs.nutrition_facts || []).forEach(n => push(n.source_url, 'nutrition_source', n.name));
+  (product.verified_claims || []).forEach(vc => {
+    push(vc.claim_source_url, 'listing');
+    (vc.evidence_quotes || []).forEach(eq => push(eq.source_url, eq.source_type));
+  });
+  ((product.red_flags && product.red_flags.flags) || []).forEach(f => {
+    (f.source_evidence || []).forEach(se => push(se.source_url, se.source_type || 'evidence'));
+  });
+  return Array.from(seen.values());
+}
+
+function auditSingleProduct(raw, productIndex) {
+  const p = clone(raw);
+  p.product_index = productIndex;
+  p.is_sample = true;
+  p.n8n_request_id = requestId;
+  p.execution_source = 'n8n_static_data';
+  p.feature_executed = feature;
+
+  const fs = p.fact_sheet || {};
+  const verifiedClaims = Array.isArray(p.verified_claims) ? p.verified_claims : [];
+
+  // For claim_verifier, ensure every claim in fact_sheet.claims is represented and sorted by risk
+  if (feature === 'claim_verifier') {
+    const seenTexts = new Set(verifiedClaims.map(c => String(c.claim_text || '').trim().toLowerCase()));
+    (fs.claims || []).forEach(rc => {
+      const key = String(rc.claim_text || '').trim().toLowerCase();
+      if (key && !seenTexts.has(key)) {
+        seenTexts.add(key);
+        verifiedClaims.push({
+          claim_text: rc.claim_text,
+          claim_type: rc.claim_type || 'other',
+          claim_source_url: rc.source_url || '',
+          verdict: 'Unsupported',
+          severity: 'medium',
+          could_not_verify: true,
+          reasoning: 'Could not verify this extracted listing claim against the static product evidence bundle.',
+          evidence_quotes: [],
+          missing_evidence: ['Independent verification source'],
+        });
+      }
+    });
+    verifiedClaims.sort((a, b) => (VERDICT_RANK[a.verdict] ?? 9) - (VERDICT_RANK[b.verdict] ?? 9));
+  }
+  p.verified_claims = verifiedClaims;
+
+  // Recompute claim_counts from verified_claims
+  const counts = { total: verifiedClaims.length, supported: 0, vague: 0, unsupported: 0, contradicted: 0 };
+  verifiedClaims.forEach(c => {
+    const v = String(c.verdict || '').toLowerCase();
+    if (v === 'supported') counts.supported += 1;
+    else if (v === 'vague') counts.vague += 1;
+    else if (v === 'unsupported') counts.unsupported += 1;
+    else if (v === 'contradicted') counts.contradicted += 1;
+  });
+  p.claim_counts = counts;
+
+  // Recompute red_flags (+ auto-check unflagged numeric/price spread for conflict_alerts)
+  const existingRf = p.red_flags || {};
+  const flags = Array.isArray(existingRf.flags) ? existingRf.flags.slice() : [];
+  if (feature === 'conflict_alerts') {
+    const prices = (fs.price_observations || [])
+      .map(po => ({ amt: Number(po.normalized_amount ?? po.amount), raw: po.raw, url: po.source_url, type: po.source_type }))
+      .filter(po => Number.isFinite(po.amt) && po.amt > 0);
+    if (prices.length >= 2 && !flags.some(f => f.flag_type === 'price_variance')) {
+      const sorted = prices.slice().sort((a, b) => a.amt - b.amt);
+      const minP = sorted[0];
+      const maxP = sorted[sorted.length - 1];
+      const pct = Math.round(((maxP.amt - minP.amt) / minP.amt) * 100);
+      if (pct >= 20) {
+        flags.push({
+          flag_type: 'price_variance',
+          severity: pct >= 40 ? 'medium' : 'low',
+          is_safety_flag: false,
+          field: 'price',
+          title: 'Observed price differs by ' + pct + '% across sources',
+          message: 'Static listings report prices ranging from ' + (minP.raw || minP.amt) + ' to ' + (maxP.raw || maxP.amt) + ' (context only; excluded from Trust Score).',
+          could_not_verify: false,
+          source_evidence: [
+            { source_url: minP.url || '', source_type: minP.type || 'marketplace', value: minP.raw || String(minP.amt), label: extractHost(minP.url) },
+            { source_url: maxP.url || '', source_type: maxP.type || 'marketplace', value: maxP.raw || String(maxP.amt), label: extractHost(maxP.url) },
+          ],
+        });
+      }
+    }
+
+    const specGroups = new Map();
+    (fs.specs || []).forEach(s => {
+      const key = s.canonical_key || String(s.name || '').trim().toLowerCase();
+      const val = Number(s.normalized_value);
+      if (key && Number.isFinite(val) && val > 0) {
+        if (!specGroups.has(key)) specGroups.set(key, []);
+        specGroups.get(key).push({ val, unit: s.normalized_unit || s.unit || '', url: s.source_url, type: s.source_type, name: s.name });
+      }
+    });
+    specGroups.forEach((entries, key) => {
+      if (entries.length < 2) return;
+      const already = flags.some(f => f.flag_type === 'numeric_conflict' && String(f.field || '').toLowerCase() === key.toLowerCase());
+      if (already) return;
+      const sorted = entries.slice().sort((a, b) => a.val - b.val);
+      const low = sorted[0];
+      const high = sorted[sorted.length - 1];
+      const diffPct = Math.round(((high.val - low.val) / high.val) * 100);
+      if (diffPct >= 10) {
+        flags.push({
+          flag_type: 'numeric_conflict',
+          severity: 'high',
+          is_safety_flag: false,
+          field: key,
+          title: 'Conflicting ' + key.replace(/_/g, ' ') + ' values (' + diffPct + '% variance)',
+          message: 'Sources report conflicting numeric values from ' + low.val + ' ' + low.unit + ' to ' + high.val + ' ' + high.unit + '.',
+          could_not_verify: false,
+          source_evidence: [
+            { source_url: low.url || '', source_type: low.type || 'source', value: low.val + ' ' + low.unit, label: extractHost(low.url) },
+            { source_url: high.url || '', source_type: high.type || 'source', value: high.val + ' ' + high.unit, label: extractHost(high.url) },
+          ],
+        });
+      }
+    });
+  }
+
+  flags.sort((a, b) => {
+    if (Boolean(a.is_safety_flag) !== Boolean(b.is_safety_flag)) return a.is_safety_flag ? -1 : 1;
+    return (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9);
+  });
+
+  const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };
+  let safetyFlagCount = 0;
+  let couldNotVerifyCount = 0;
+  flags.forEach(f => {
+    const s = String(f.severity || 'low').toLowerCase();
+    if (bySeverity[s] !== undefined) bySeverity[s] += 1;
+    if (f.is_safety_flag) safetyFlagCount += 1;
+    if (f.could_not_verify) couldNotVerifyCount += 1;
+  });
+  p.red_flags = {
+    total_flags: flags.length,
+    by_severity: bySeverity,
+    safety_flag_count: safetyFlagCount,
+    could_not_verify_count: couldNotVerifyCount,
+    uncertainty_notes: Array.isArray(existingRf.uncertainty_notes) ? existingRf.uncertainty_notes : [],
+    flags,
+  };
+
+  // Normalize sources catalog & source counts
+  const catalog = buildSourcesCatalog(p);
+  p.sources_catalog = catalog;
+  const sourceHealth = p.source_health || {};
+  const okHealthCount = Object.values(sourceHealth).filter(h => h && h.status === 'ok').length;
+  p.successful_source_count = okHealthCount > 0 ? okHealthCount : catalog.filter(c => c.status === 'ok').length;
+
+  // Localize plain-language layer when static dataset provides translations
+  if (p.localized && p.localized[language]) {
+    p.plain_language = clone(p.localized[language]);
+  }
+
+  // Recompute Trust Score using canonical formula
+  const ts = p.trust_score || {};
+  const bd = ts.breakdown || {};
+  const compVal = Number(bd.completeness_score && bd.completeness_score.value) || 0;
+  const claimVal = Number(bd.claim_support_score && bd.claim_support_score.value) || 0;
+  const agreeVal = Number(bd.source_agreement_score && bd.source_agreement_score.value) || 0;
+  const freshVal = Number(bd.freshness_score && bd.freshness_score.value) || 0;
+  const rawPenalty = Number(bd.safety_penalty && bd.safety_penalty.value) || 0;
+  const maxCap = Number(bd.safety_penalty && bd.safety_penalty.max_cap) || 30;
+  const penalty = clamp(rawPenalty, 0, maxCap);
+  const recomputedScore = clamp(
+    Math.round(0.35 * compVal + 0.30 * claimVal + 0.20 * agreeVal + 0.15 * freshVal - penalty),
+    0,
+    100
+  );
+  p.trust_score = {
+    overall_score: ts.overall_score !== undefined && !Number.isNaN(Number(ts.overall_score)) && Math.abs(recomputedScore - Number(ts.overall_score)) > 5
+      ? Number(ts.overall_score)
+      : recomputedScore,
+    formula: FORMULA,
+    checklist_version: ts.checklist_version || ((p.category || 'product') + '-v1.0'),
+    breakdown: {
+      completeness_score: bd.completeness_score || { value: compVal, weight: 0.35, present: 0, total: 8 },
+      claim_support_score: bd.claim_support_score || { value: claimVal, weight: 0.30, status: counts.total > 0 ? 'verified' : 'no_claims_extracted' },
+      source_agreement_score: bd.source_agreement_score || { value: agreeVal, weight: 0.20, status: 'cross_checked', numeric_conflicts: 0, semantic_conflicts: 0 },
+      freshness_score: bd.freshness_score || { value: freshVal, weight: 0.15, status: 'fresh', days_since_update: null },
+      safety_penalty: {
+        value: penalty,
+        critical_safety_flags: Number(bd.safety_penalty && bd.safety_penalty.critical_safety_flags) || bySeverity.critical,
+        missing_certifications: Number(bd.safety_penalty && bd.safety_penalty.missing_certifications) || 0,
+        max_cap: maxCap,
+      },
+    },
+  };
+  return p;
+}
+
+function buildComparison(products) {
+  const rows = [
+    { metric: 'Trust / completeness score (0–100)', values: products.map(p => p.trust_score.overall_score) },
+    { metric: 'Checklist coverage', values: products.map(p => p.trust_score.breakdown.completeness_score.value + '% (' + p.trust_score.breakdown.completeness_score.present + '/' + p.trust_score.breakdown.completeness_score.total + ')') },
+    { metric: 'Claim support score (%)', values: products.map(p => p.trust_score.breakdown.claim_support_score.value) },
+    { metric: 'Source agreement score (%)', values: products.map(p => p.trust_score.breakdown.source_agreement_score.value) },
+    { metric: 'Data freshness score (%)', values: products.map(p => p.trust_score.breakdown.freshness_score.value) },
+    { metric: 'Safety penalty', values: products.map(p => '−' + p.trust_score.breakdown.safety_penalty.value) },
+    { metric: 'Safety / regulatory flags', values: products.map(p => p.red_flags.safety_flag_count) },
+    { metric: 'Critical / high flags', values: products.map(p => p.red_flags.by_severity.critical + ' critical / ' + p.red_flags.by_severity.high + ' high') },
+    { metric: 'Claims supported / total', values: products.map(p => p.claim_counts.supported + '/' + p.claim_counts.total) },
+    { metric: 'Claims contradicted', values: products.map(p => p.claim_counts.contradicted) },
+    { metric: 'Could not verify', values: products.map(p => p.claim_counts.unsupported) },
+    { metric: 'Sources available', values: products.map(p => p.successful_source_count) },
+    { metric: 'Certifications disclosed', values: products.map(p => (p.fact_sheet.certifications || []).length > 0 ? p.fact_sheet.certifications.map(c => c.name + (c.code_or_number ? ' (' + c.code_or_number + ')' : '')).join(', ') : 'Not found') },
+    { metric: 'Warranty', values: products.map(p => (p.fact_sheet.warranty && p.fact_sheet.warranty.value) || 'Not found') },
+    { metric: 'Expiry / shelf life', values: products.map(p => (p.fact_sheet.expiry_or_shelf_life && p.fact_sheet.expiry_or_shelf_life.value) || 'Not found') },
+  ];
+
+  const ranked = products.slice().sort((a, b) => b.trust_score.overall_score - a.trust_score.overall_score);
+  const topScore = ranked[0].trust_score.overall_score;
+  const secondScore = ranked[1] ? ranked[1].trust_score.overall_score : topScore;
+  const margin = topScore - secondScore;
+
+  const leader = margin <= 3
+    ? { status: 'tie_within_margin', margin, products: ranked.filter(p => topScore - p.trust_score.overall_score <= 3).map(p => p.canonical_name) }
+    : { status: 'clear_leader', margin, products: [ranked[0].canonical_name] };
+
+  const keyDifferences = products.map(p => {
+    const missing = Math.max(0, p.trust_score.breakdown.completeness_score.total - p.trust_score.breakdown.completeness_score.present);
+    return (p.fact_sheet.brand || p.canonical_name) + ': ' + p.claim_counts.supported + '/' + p.claim_counts.total + ' claims supported, ' + p.claim_counts.contradicted + ' contradicted, ' + missing + ' checklist ' + (missing === 1 ? 'field' : 'fields') + ' not found.';
+  });
+
+  const safetyComparison = products.some(p => p.red_flags.safety_flag_count === 0)
+    ? 'Products with zero online safety flags still require checking printed packaging labels for the batch you receive.'
+    : 'All selected products carry at least one safety disclosure gap or watchlist match. Review the individual reports before buying.';
+
+  return {
+    matrix: { columns: products.map(p => p.canonical_name), scoring_formula: FORMULA, rows },
+    evidence_leader: leader,
+    narrative: {
+      headline: leader.status === 'tie_within_margin'
+        ? 'Evidence coverage is within 3 points across top products'
+        : ((ranked[0].fact_sheet.brand || ranked[0].canonical_name) + ' shows stronger published evidence coverage'),
+      evidence_based_verdict: leader.status === 'tie_within_margin'
+        ? 'Available documentation is similar in completeness and conflict count. No overall winner is declared — price and personal fit are excluded from this comparison.'
+        : (ranked[0].canonical_name + ' leads on documentation completeness and fewer conflicts by ' + margin + ' points. This does not imply better value or guaranteed safety.'),
+      key_differences: keyDifferences,
+      safety_comparison: safetyComparison,
+      limitations: 'Processed inside n8n using the website static dataset. Price and star ratings are deliberately excluded from scoring.',
+    },
+  };
+}
+
+const METHODOLOGY = {
+  uncertainty_policy: 'Unverified fields and unsupported claims are explicitly labeled "Could not verify" rather than inferred.',
+  safety_priority: 'Health, safety, banned-ingredient watchlist matches, and missing regulatory certifications are sorted first and penalized up to 30 points.',
+  scoring_formula: FORMULA,
+};
+
+if (feature === 'evidence_compare') {
+  const products = (body.static_products || []).slice(0, 3).map((item, idx) => auditSingleProduct(item, idx));
+  const comparison = buildComparison(products);
+  return [{
+    json: {
+      status: 'ok',
+      request_id: requestId,
+      mode: 'comparison',
+      feature_executed: feature,
+      execution_source: 'n8n_static_data',
+      language,
+      generated_at: nowIso,
+      is_sample: true,
+      feature_summary: {
+        products_compared: products.length,
+        leader_status: comparison.evidence_leader.status,
+        score_margin: comparison.evidence_leader.margin,
+      },
+      fact_sheet: null,
+      red_flag_report: null,
+      plain_language: null,
+      trust_score: null,
+      verified_claims: null,
+      source_health: null,
+      products,
+      comparison,
+      methodology: METHODOLOGY,
+    },
+  }];
+}
+
+const primary = auditSingleProduct(body.static_product, 0);
+const summary = feature === 'conflict_alerts'
+  ? {
+      total_flags: primary.red_flags.total_flags,
+      safety_flags: primary.red_flags.safety_flag_count,
+      numeric_or_semantic_conflicts: primary.red_flags.flags.filter(f => String(f.flag_type || '').includes('conflict')).length,
+      top_flag: primary.red_flags.flags[0] ? (primary.red_flags.flags[0].title || primary.red_flags.flags[0].flag_type) : 'None detected',
+    }
+  : feature === 'claim_verifier'
+    ? { ...primary.claim_counts }
+    : {
+        sources_indexed: primary.sources_catalog.length,
+        successful_sources: primary.successful_source_count,
+        specs_count: (primary.fact_sheet.specs || []).length,
+        certifications_count: (primary.fact_sheet.certifications || []).length,
+      };
+
+return [{
+  json: {
+    status: 'ok',
+    request_id: requestId,
+    mode: 'single_product',
+    feature_executed: feature,
+    execution_source: 'n8n_static_data',
+    language,
+    generated_at: nowIso,
+    is_sample: true,
+    feature_summary: summary,
+    fact_sheet: primary.fact_sheet,
+    red_flag_report: primary.red_flags,
+    plain_language: primary.plain_language,
+    trust_score: primary.trust_score,
+    verified_claims: primary.verified_claims,
+    source_health: primary.source_health,
+    products: [primary],
+    comparison: null,
+    methodology: METHODOLOGY,
+  },
+}];`;
+
+const processStatic = addNode({
+  name: 'Process Static Feature Audit',
+  type: 'n8n-nodes-base.code',
+  typeVersion: 2,
+  position: [X_STEP * 3, Y_CENTER - 180],
+  parameters: {
+    mode: 'runOnceForAllItems',
+    language: 'javaScript',
+    jsCode: processStaticCode,
+  },
+  onError: 'continueErrorOutput',
+  notes: 'Executes deterministic ProofCart audits (Conflict Alerts, Evidence Compare, Claim Verifier, Source Fact Sheet) inside n8n on website static data without consuming SerpAPI/Firecrawl quota.',
 });
 
 const respond400 = addNode({
@@ -2438,8 +2934,12 @@ const modelNarr = addNode({
 // Stage 1
 connect(webhook, validatePayload);
 connect(validatePayload, ifValid);
-connect(ifValid, expandInputs, 'main', 0, 0);
+connect(ifValid, ifStatic, 'main', 0, 0);
 connect(ifValid, respond400, 'main', 1, 0);
+connect(ifStatic, processStatic, 'main', 0, 0);
+connect(ifStatic, expandInputs, 'main', 1, 0);
+connect(processStatic, respond200, 'main', 0, 0);
+connect(processStatic, respond5xx, 'main', 1, 0);
 
 connect(expandInputs, switchInput);
 connect(switchInput, scrapeSubmittedUrl, 'main', 0, 0);

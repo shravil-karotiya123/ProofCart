@@ -64,7 +64,13 @@ export function ComparisonView({
       </div>
 
       {response.is_sample && (
-        <SampleDataNotice onConfigureLive={onOpenSettings} className="mt-5" />
+        <SampleDataNotice
+          onConfigureLive={onOpenSettings}
+          executionSource={response.execution_source}
+          requestId={response.request_id}
+          featureExecuted={response.feature_executed}
+          className="mt-5"
+        />
       )}
 
       {/* Grounded comparison narrative */}

@@ -15,7 +15,12 @@ import { DisambiguationModal } from '@/components/modals/DisambiguationModal';
 import { ConnectionDrawer } from '@/components/modals/ConnectionDrawer';
 import { EDITORIAL_EASE } from '@/components/ui/Primitives';
 import { localizeProduct } from '@/data/sampleReports';
-import { createAnySampleResponse, runComparisonCheck, runProductCheck } from '@/lib/api';
+import {
+  createAnySampleResponse,
+  runComparisonCheck,
+  runFeatureCheck,
+  runProductCheck,
+} from '@/lib/api';
 import {
   clearHistory,
   loadHistory,
@@ -24,13 +29,14 @@ import {
   saveHistoryEntry,
   saveSettings,
 } from '@/lib/storage';
-import { isValidBarcode, isValidHttpUrl } from '@/lib/format';
+import { isValidBarcode, isValidHttpUrl, isValidWebhookUrl } from '@/lib/format';
 import type {
   CheckProductResponse,
   CheckRequestDraft,
   DisambiguationOption,
   HistoryEntry,
   ProductReportRecord,
+  ProofCartFeature,
   ProofCartSettings,
   SupportedLanguage,
 } from '@/types/report';
@@ -74,6 +80,12 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  const lastActionRef = useRef<
+    | { kind: 'search'; draft: CheckRequestDraft }
+    | { kind: 'feature'; feature: Exclude<ProofCartFeature, 'evidence_compare'>; sampleId: string }
+    | { kind: 'compare'; ids: string[] }
+    | null
+  >(null);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -100,16 +112,37 @@ export default function App() {
   }, []);
 
   const openReport = useCallback(
-    (resp: CheckProductResponse) => {
+    (resp: CheckProductResponse, scrollTargetId?: string) => {
       const first = resp.products[0];
       if (!first) return;
-      const localized = first.is_sample ? localizeProduct(first, language) : first;
+      const localizedBase = first.is_sample && resp.execution_source !== 'n8n_static_data'
+        ? localizeProduct(first, language)
+        : first;
+      const localized: ProductReportRecord = {
+        ...localizedBase,
+        execution_source: resp.execution_source ?? localizedBase.execution_source,
+        feature_executed: resp.feature_executed ?? localizedBase.feature_executed,
+        n8n_request_id: resp.execution_source ? resp.request_id : localizedBase.n8n_request_id,
+      };
       setActiveReport(localized);
       setActiveRoute('report');
       setFormError(null);
       setProgressError(null);
-      recordHistory(resp);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      recordHistory({ ...resp, products: [localized, ...resp.products.slice(1)] });
+      if (scrollTargetId) {
+        window.setTimeout(() => {
+          const el =
+            document.getElementById(scrollTargetId) ||
+            (scrollTargetId === 'section-safety' ? document.getElementById('section-flags') : null);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }, 260);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     },
     [language, recordHistory]
   );
@@ -132,9 +165,9 @@ export default function App() {
       const controller = new AbortController();
       abortRef.current = controller;
 
-      const isLive =
-        !settings.preferSampleMode && /^https?:\/\//i.test(settings.webhookUrl.trim());
+      const isLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
 
+      lastActionRef.current = { kind: 'search', draft: reqDraft };
       setDraft(reqDraft);
       setFormError(null);
       setProgressError(null);
@@ -189,33 +222,109 @@ export default function App() {
     [language, openReport, settings]
   );
 
-  const openSampleById = useCallback(
-    (sampleId: string) => {
-      const resp = createAnySampleResponse(sampleId, language);
-      if (!resp) return;
+  const executeFeatureCheck = useCallback(
+    async (feature: Exclude<ProofCartFeature, 'evidence_compare'>, sampleId: string) => {
+      const staticResp = createAnySampleResponse(sampleId, language);
+      if (!staticResp || !staticResp.products[0]) return;
+
       abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      lastActionRef.current = { kind: 'feature', feature, sampleId };
+
+      const featureLabels: Record<Exclude<ProofCartFeature, 'evidence_compare'>, string> = {
+        conflict_alerts: 'Conflict Alerts',
+        claim_verifier: 'Claim Verifier',
+        source_fact_sheet: 'Source Fact Sheet',
+      };
+      const sectionByFeature: Record<Exclude<ProofCartFeature, 'evidence_compare'>, string> = {
+        conflict_alerts: 'section-safety',
+        claim_verifier: 'section-claims',
+        source_fact_sheet: 'section-facts',
+      };
+
+      const isLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
+      setDraft({
+        mode: 'product',
+        value: `${featureLabels[feature]} — ${staticResp.products[0].canonical_name}`,
+        category: staticResp.products[0].category,
+        language,
+      });
       setFormError(null);
       setProgressError(null);
-      openReport(resp);
+      setProgressStage(0);
+      setProgressIndeterminate(isLive);
+
+      if (isLive) {
+        setActiveRoute('progress');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      try {
+        const resp = await runFeatureCheck(feature, sampleId, language, settings, controller.signal);
+        if (!resp || controller.signal.aborted) return;
+        openReport(resp, sectionByFeature[feature]);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setProgressError(
+          err instanceof Error ? err.message : `${featureLabels[feature]} failed via n8n. Please retry.`
+        );
+        setActiveRoute('progress');
+      }
     },
-    [language, openReport]
+    [language, openReport, settings]
+  );
+
+  const openSampleById = useCallback(
+    (sampleId: string) => {
+      executeFeatureCheck('source_fact_sheet', sampleId);
+    },
+    [executeFeatureCheck]
   );
 
   const handleOpenCompareSample = useCallback(
     async (ids: string[]) => {
       setCompareSelectedIds(ids);
       setComparePickerOpen(false);
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      lastActionRef.current = { kind: 'compare', ids };
+
+      const isLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
+      setDraft({
+        mode: 'product',
+        value: `Evidence Compare (${ids.length} products)`,
+        category: 'auto',
+        language,
+      });
+      setFormError(null);
+      setProgressError(null);
+      setProgressStage(0);
+      setProgressIndeterminate(isLive);
+
+      if (isLive) {
+        setActiveRoute('progress');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
       try {
         const resp = await runComparisonCheck(
           ids.map((sample_id) => ({ sample_id })),
           language,
-          settings
+          settings,
+          controller.signal
         );
+        if (controller.signal.aborted) return;
         setActiveComparison(resp);
         setActiveRoute('compare');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
-        setFormError(err instanceof Error ? err.message : 'Comparison could not be generated.');
+        if (controller.signal.aborted) return;
+        setProgressError(
+          err instanceof Error ? err.message : 'Comparison could not be generated via n8n. Please retry.'
+        );
+        setActiveRoute('progress');
       }
     },
     [language, settings]
@@ -311,6 +420,7 @@ export default function App() {
                     language={language}
                     settings={settings}
                     onOpenSample={openSampleById}
+                    onOpenFeature={executeFeatureCheck}
                     onOpenCompareSample={handleOpenCompareSample}
                     onOpenSettings={() => setSettingsOpen(true)}
                     onFocusSearch={() => document.getElementById('global-search-input')?.focus()}
@@ -344,7 +454,12 @@ export default function App() {
                     indeterminate={progressIndeterminate}
                     errorMessage={progressError}
                     language={language}
-                    onRetry={() => executeCheck(draft)}
+                    onRetry={() => {
+                      const last = lastActionRef.current;
+                      if (last?.kind === 'feature') executeFeatureCheck(last.feature, last.sampleId);
+                      else if (last?.kind === 'compare') handleOpenCompareSample(last.ids);
+                      else executeCheck(last?.draft || draft);
+                    }}
                     onBack={() => {
                       abortRef.current?.abort();
                       setProgressError(null);

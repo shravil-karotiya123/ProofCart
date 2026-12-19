@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { BrandMark, EDITORIAL_EASE } from '@/components/ui/Primitives';
+import { isValidWebhookUrl } from '@/lib/format';
 import { LANGUAGE_LABELS, UI_COPY } from '@/lib/i18n';
 import { cn } from '@/lib/cn';
 import type { ProofCartSettings, SupportedLanguage } from '@/types/report';
@@ -54,7 +55,7 @@ export function Header({
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const copy = UI_COPY[language];
-  const isLive = !settings.preferSampleMode && /^https?:\/\//i.test(settings.webhookUrl.trim());
+  const isLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
 
   const handleNav = (route: 'home' | 'compare' | 'history') => {
     setMobileMenuOpen(false);

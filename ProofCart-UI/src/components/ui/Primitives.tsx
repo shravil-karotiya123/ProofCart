@@ -207,35 +207,63 @@ export function SeverityBadge({
   );
 }
 
+const FEATURE_LABELS: Record<string, string> = {
+  conflict_alerts: 'Conflict Alerts',
+  evidence_compare: 'Evidence Compare',
+  claim_verifier: 'Claim Verifier',
+  source_fact_sheet: 'Source Fact Sheet',
+};
+
 export function SampleDataNotice({
   onConfigureLive,
+  executionSource,
+  requestId,
+  featureExecuted,
   className,
 }: {
   onConfigureLive?: () => void;
+  executionSource?: 'live_pipeline' | 'n8n_static_data';
+  requestId?: string;
+  featureExecuted?: string | null;
   className?: string;
 }) {
+  const viaN8n = executionSource === 'n8n_static_data';
+  const featureLabel = featureExecuted ? FEATURE_LABELS[featureExecuted] || featureExecuted : null;
+
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary-border bg-primary-soft/90 px-4 py-3 text-[13.5px] text-ink backdrop-blur-md',
+        'flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-[13.5px] text-ink backdrop-blur-md',
+        viaN8n
+          ? 'border-[#BCE5D1] bg-[#E8F8F0]/95'
+          : 'border-primary-border bg-primary-soft/90',
         className
       )}
       role="note"
     >
-      <div className="flex items-center gap-2.5 min-w-0">
-        <span className="inline-block h-2 w-2 rounded-full shrink-0 bg-primary" aria-hidden="true" />
-        <span className="font-semibold">Sample report data</span>
-        <span className="text-ink-muted hidden sm:inline">
-          — Built-in demonstration snapshots, not live web verification.
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <span
+          className={cn('inline-block h-2 w-2 rounded-full shrink-0', viaN8n ? 'bg-[#157A4B]' : 'bg-primary')}
+          aria-hidden="true"
+        />
+        <span className="font-semibold">
+          {viaN8n
+            ? `Processed by live n8n${featureLabel ? ` · ${featureLabel}` : ''}`
+            : 'Sample report data'}
+        </span>
+        <span className="text-ink-muted">
+          {viaN8n
+            ? `— Static website dataset executed via production webhook${requestId ? ` (Run #${requestId})` : ''}, not live web scraping.`
+            : '— Built-in demonstration snapshots, not live web verification.'}
         </span>
       </div>
       {onConfigureLive && (
         <button
           type="button"
           onClick={onConfigureLive}
-          className="text-[13.5px] font-semibold text-[#4A47D5] underline underline-offset-4 hover:text-primary"
+          className="text-[13.5px] font-semibold text-[#4A47D5] underline underline-offset-4 hover:text-primary shrink-0"
         >
-          Connect live n8n webhook
+          {viaN8n ? 'Pipeline settings' : 'Connect live n8n webhook'}
         </button>
       )}
     </div>
