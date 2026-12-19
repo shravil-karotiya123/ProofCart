@@ -351,6 +351,7 @@ const respond400 = addNode({
       responseHeaders: {
         entries: [
           { name: 'Content-Type', value: 'application/json' },
+          { name: 'Access-Control-Allow-Origin', value: '*' },
         ],
       },
     },
@@ -2349,6 +2350,7 @@ const respond200 = addNode({
       responseHeaders: {
         entries: [
           { name: 'Content-Type', value: 'application/json' },
+          { name: 'Access-Control-Allow-Origin', value: '*' },
         ],
       },
     },
@@ -2389,6 +2391,7 @@ const respond5xx = addNode({
       responseHeaders: {
         entries: [
           { name: 'Content-Type', value: 'application/json' },
+          { name: 'Access-Control-Allow-Origin', value: '*' },
         ],
       },
     },

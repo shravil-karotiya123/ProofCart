@@ -2,7 +2,7 @@
   "name": "AI Product Truth Checker - Full Pipeline",
   "nodes": [
     {
-      "id": "a7da1a2c-82e0-4e29-9d3a-d88f5ea25349",
+      "id": "19dedc89-356e-4fbd-8034-867599058e78",
       "name": "Workflow Guide",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -18,7 +18,7 @@
       }
     },
     {
-      "id": "d6762900-b17b-4ec8-b383-e84dc2b816f5",
+      "id": "0ad1cda7-29ce-4e6d-a0c2-b3927791ac5b",
       "name": "Receive Product Check",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -36,11 +36,11 @@
           "allowedOrigins": "*"
         }
       },
-      "webhookId": "25aba04f-ec09-40b8-b177-ec71e3c07eb3",
+      "webhookId": "db732b74-2355-4275-beb8-837a8a9ad3d5",
       "notes": "Accepts single product ({ product | url | barcode, category?, language? }) or comparison ({ products: [...], category?, language? })."
     },
     {
-      "id": "df9ae004-862e-477b-b0f0-0d444bbbf69e",
+      "id": "07a90fae-337e-416f-9c37-8113728745ce",
       "name": "Validate Request Payload",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
@@ -53,7 +53,7 @@
         "assignments": {
           "assignments": [
             {
-              "id": "d195929c-047c-4d94-b220-f0860b475810",
+              "id": "41484c52-bd4c-4d6d-ab17-c2d8924ad13e",
               "name": "validation",
               "value": "={{ (() => {\n  const body = $('Receive Product Check').item.json.body ?? {};\n  const REQUIRED_SCHEMA = {\n    type: \"object\",\n    description: \"Provide either product, url, barcode, OR a products array (1-3 entries).\",\n    properties: {\n      product: { type: \"string\", description: \"Product name text, e.g. 'Boat Airdopes 141'\" },\n      url: { type: \"string\", description: \"Direct http/https product page URL\" },\n      barcode: { type: \"string\", description: \"6-14 digit EAN/UPC barcode string\" },\n      products: { type: \"array\", description: \"1 to 3 product strings or { product, url, barcode, category } objects for fair comparison\" },\n      category: { type: \"string\", enum: [\"auto\", \"electronics\", \"cosmetics\", \"packaged_food\"], description: \"Optional product category checklist\" },\n      language: { type: \"string\", enum: [\"en\", \"hi\", \"gu\"], description: \"Optional plain-language output locale (default: en)\" }\n    }\n  };\n  const errors = [];\n  const details = {};\n  const allowedCategories = [\"auto\", \"electronics\", \"cosmetics\", \"packaged_food\"];\n  const allowedLanguages = [\"en\", \"hi\", \"gu\"];\n\n  const hasSingleProduct = typeof body.product === \"string\" && body.product.trim().length >= 2;\n  const hasSingleUrl = typeof body.url === \"string\" && /^https?:\\/\\/\\S+/i.test(body.url.trim());\n  const hasSingleBarcode = (typeof body.barcode === \"string\" || typeof body.barcode === \"number\") && /^\\d{6,14}$/.test(String(body.barcode).trim());\n  const hasProductsArray = Array.isArray(body.products) && body.products.length > 0;\n\n  if (!hasSingleProduct && !hasSingleUrl && !hasSingleBarcode && !hasProductsArray) {\n    errors.push('Provide one of: \"product\" (string, min 2 chars), \"url\" (http/https URL), \"barcode\" (6-14 digits), or \"products\" (non-empty array, max 3).');\n    details.input = \"Missing valid product identifier\";\n  }\n\n  if (body.url !== undefined && !hasSingleUrl) {\n    errors.push('Field \"url\" must be a valid http:// or https:// URL.');\n    details.url = \"Invalid URL format\";\n  }\n\n  if (body.barcode !== undefined && !hasSingleBarcode) {\n    errors.push('Field \"barcode\" must be 6-14 numeric digits.');\n    details.barcode = \"Invalid barcode format\";\n  }\n\n  if (body.products !== undefined) {\n    if (!Array.isArray(body.products) || body.products.length === 0) {\n      errors.push('Field \"products\" must be a non-empty array.');\n      details.products = \"Must contain 1 to 3 items\";\n    } else if (body.products.length > 3) {\n      errors.push('Field \"products\" supports at most 3 products per comparison request.');\n      details.products = \"Maximum 3 products exceeded\";\n    } else {\n      body.products.forEach((entry, idx) => {\n        if (typeof entry === \"string\") {\n          if (entry.trim().length < 2) {\n            errors.push('products[' + idx + '] must be at least 2 characters.');\n            details['products[' + idx + ']'] = \"Too short\";\n          }\n        } else if (entry && typeof entry === \"object\") {\n          const okP = typeof entry.product === \"string\" && entry.product.trim().length >= 2;\n          const okU = typeof entry.url === \"string\" && /^https?:\\/\\/\\S+/i.test(entry.url.trim());\n          const okB = (typeof entry.barcode === \"string\" || typeof entry.barcode === \"number\") && /^\\d{6,14}$/.test(String(entry.barcode).trim());\n          if (!okP && !okU && !okB) {\n            errors.push('products[' + idx + '] must include a valid \"product\", \"url\", or \"barcode\".');\n            details['products[' + idx + ']'] = \"Missing valid identifier\";\n          }\n          if (entry.category !== undefined && allowedCategories.indexOf(String(entry.category).toLowerCase()) === -1) {\n            errors.push('products[' + idx + '].category must be one of: ' + allowedCategories.join(\", \"));\n            details['products[' + idx + '].category'] = \"Unsupported category\";\n          }\n        } else {\n          errors.push('products[' + idx + '] must be a string or object.');\n          details['products[' + idx + ']'] = \"Invalid item type\";\n        }\n      });\n    }\n  }\n\n  if (body.category !== undefined && allowedCategories.indexOf(String(body.category).toLowerCase()) === -1) {\n    errors.push('Field \"category\" must be one of: ' + allowedCategories.join(\", \") + '.');\n    details.category = \"Unsupported category\";\n  }\n\n  if (body.language !== undefined && allowedLanguages.indexOf(String(body.language).toLowerCase()) === -1) {\n    errors.push('Field \"language\" must be one of: ' + allowedLanguages.join(\", \") + '.');\n    details.language = \"Unsupported language\";\n  }\n\n  if (errors.length > 0) {\n    return {\n      valid: false,\n      validationError: \"Validation failed (\" + errors.length + \" issue(s)): \" + errors.join(\" | \"),\n      details,\n      requiredSchema: REQUIRED_SCHEMA,\n      requestId: $execution.id\n    };\n  }\n\n  return {\n    valid: true,\n    validationError: null,\n    details: {},\n    requiredSchema: REQUIRED_SCHEMA,\n    requestId: $execution.id\n  };\n})() }}",
               "type": "object"
@@ -69,7 +69,7 @@
       "notes": "Set IIFE schema validator pattern. Emits { valid, validationError, details, requiredSchema, requestId }."
     },
     {
-      "id": "c363d1a7-4421-419a-af9a-443f4a710ef9",
+      "id": "464c5bf8-0571-465b-b406-a25e06169bec",
       "name": "Is Request Valid?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -86,7 +86,7 @@
           },
           "conditions": [
             {
-              "id": "c0e7b9e2-c080-48e0-86bc-183b94495a4a",
+              "id": "83128b45-d4ef-4826-a7f1-9b7de5058806",
               "leftValue": "={{ $('Validate Request Payload').item.json.validation.valid }}",
               "rightValue": true,
               "operator": {
@@ -104,7 +104,7 @@
       }
     },
     {
-      "id": "c84adca9-efa6-4de7-a80f-11002c752275",
+      "id": "bc294944-a99a-49fb-a154-d7986a9c9bcb",
       "name": "Respond 400 Validation Error",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -122,6 +122,10 @@
               {
                 "name": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
               }
             ]
           }
@@ -129,7 +133,7 @@
       }
     },
     {
-      "id": "dbbdd551-eada-44ab-8061-c565e9749679",
+      "id": "d6c41961-dc57-46ea-a683-9077be5f9081",
       "name": "Expand Product Inputs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -145,7 +149,7 @@
       "notes": "Normalizes single or up to 3 comparison inputs, detects input_type (url/barcode/text), strips tracking query params."
     },
     {
-      "id": "a5708687-069a-4568-b62b-eec1bd57e1f4",
+      "id": "4013850d-5ddd-4019-be4e-5f25f5d31f20",
       "name": "Route by Input Type",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
@@ -168,7 +172,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "f74c55d2-df66-437c-a302-4bee101077c9",
+                    "id": "9ebf9970-ce79-4823-8ab4-4f72ceb45a2e",
                     "leftValue": "={{ $json.input_type }}",
                     "rightValue": "url",
                     "operator": {
@@ -191,7 +195,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "96ce7840-da08-4273-85e3-439678996d30",
+                    "id": "d72caa38-7287-4e2c-9cd3-c6dc556ec1f9",
                     "leftValue": "={{ $json.input_type }}",
                     "rightValue": "barcode",
                     "operator": {
@@ -214,7 +218,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "7e73bebb-5f49-4ba4-8dfc-8d75daab7a0b",
+                    "id": "32778cca-6389-489b-8399-fa775c0c0bb9",
                     "leftValue": "={{ $json.input_type }}",
                     "rightValue": "text",
                     "operator": {
@@ -238,7 +242,7 @@
       }
     },
     {
-      "id": "1e6907ad-fd87-4fd8-9bba-d1d68d969737",
+      "id": "18f937fe-9b5d-4af6-849f-5b3b97740806",
       "name": "Scrape Submitted URL",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -272,7 +276,7 @@
       "notes": "Scrapes user-supplied product URL via Firecrawl. Falls back to URL slug hint if scrape fails."
     },
     {
-      "id": "402c8e0f-ebf6-40fd-bbc0-fffbc2ea41ad",
+      "id": "7c272df1-e326-4d0b-83dd-ce75000deca8",
       "name": "Lookup Barcode API",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -295,7 +299,7 @@
       "notes": "Free Open Food Facts barcode lookup (no credentials needed)."
     },
     {
-      "id": "eb4bd738-74f2-400f-872d-f47f9fd07d10",
+      "id": "796da59c-dc0a-4339-8dbf-6fefb573df55",
       "name": "Merge Resolved Inputs",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
@@ -309,7 +313,7 @@
       }
     },
     {
-      "id": "339373b3-a930-4926-92b8-67fe641176f9",
+      "id": "585e5a6c-ae8d-4bb6-b714-11d9475e9e1f",
       "name": "Prepare Seed Context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -325,7 +329,7 @@
       "notes": "Pairs URL/barcode API responses deterministically back to product_index, even in mixed comparison requests."
     },
     {
-      "id": "6508d1c5-9f1f-4d32-9571-4300fa2182dc",
+      "id": "fc73d157-ab9b-407f-9d6c-c7da30fbad2d",
       "name": "Identity Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -342,7 +346,7 @@
       }
     },
     {
-      "id": "1941a86a-bbc4-4f31-85fe-ff64af7f99d8",
+      "id": "a1342eae-058a-4632-acae-56bc734f0da8",
       "name": "Resolve Product Identity",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -370,7 +374,7 @@
       "notes": "Cleans messy input (e.g. \"boat airdopes 141 black\") into brand, model, variant, category, and 3 targeted search queries."
     },
     {
-      "id": "bc28bf0c-a2e6-449b-925f-807ed0947ec7",
+      "id": "3a34d5c4-ca5c-46ef-b1fc-d03d47428130",
       "name": "Normalize Resolved Product",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -386,7 +390,7 @@
       "notes": "Re-attaches original product_index and seed data to LLM output before parallel collection."
     },
     {
-      "id": "a4f4f1ed-d14e-4af5-a77c-09922f1c561c",
+      "id": "84156051-3a8d-4bf5-b368-0871ad8e8f48",
       "name": "Fetch Marketplace Search (SerpAPI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -441,7 +445,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "207eabd2-c6b5-4acf-8f9d-d41e94d70a02",
+      "id": "589d9ecb-b76d-4e80-a476-879ee492db0c",
       "name": "Fetch Open Food Facts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -489,7 +493,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "9718e345-3161-4dac-88b7-affb11da488d",
+      "id": "7629b141-7dd2-4d38-a9e3-1839d5592fa5",
       "name": "Fetch Open Beauty Facts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -537,7 +541,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "e187c615-3b7e-4cc1-b7a4-dc5268e94232",
+      "id": "a7d40c49-06ad-48b4-a66d-126ed8428533",
       "name": "Fetch Manufacturer & Reg Search (SerpAPI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -592,7 +596,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "1b88335f-9bb2-4843-9441-46d3995da9ce",
+      "id": "f21a2ec5-7a9c-40fc-b839-4f659a3da5a5",
       "name": "Fetch Community Reviews (SerpAPI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -647,7 +651,7 @@
       "waitBetweenTries": 2000
     },
     {
-      "id": "3eec4b59-f14b-4d48-9164-b7ec274259be",
+      "id": "7b2b3a24-dee8-4eda-a241-538c391fe9b6",
       "name": "Merge Collected Sources",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
@@ -661,7 +665,7 @@
       }
     },
     {
-      "id": "244c48a6-ba23-4e31-b0e7-62d331c37205",
+      "id": "6feadfb3-cf9b-4c4c-b8f8-a3e3c5b59077",
       "name": "Build Source Bundle",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -677,7 +681,7 @@
       "notes": "Tags every collected source snippet with source_type, URL, and timestamp; filters irrelevant Open Food/Beauty Facts matches."
     },
     {
-      "id": "4cc7c6fc-df09-4b74-9954-79cc1ceb8ccc",
+      "id": "154145ad-b487-43bf-a720-14d7fa309be2",
       "name": "Has Canonical URL?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -694,7 +698,7 @@
           },
           "conditions": [
             {
-              "id": "24113885-0d66-4531-916e-00279a53b79a",
+              "id": "4170546c-a775-4dc0-8cb7-b1436b4ddb4d",
               "leftValue": "={{ $json.canonical_page_url }}",
               "rightValue": "",
               "operator": {
@@ -712,7 +716,7 @@
       }
     },
     {
-      "id": "a95668d4-5c49-4d7c-8284-27f6ac577d60",
+      "id": "e1300edf-aed2-428d-8631-3c704fd956ea",
       "name": "Scrape Canonical Page (Firecrawl)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -746,7 +750,7 @@
       "notes": "Fetches full manufacturer or marketplace product page markdown when Stage 1 did not already scrape it."
     },
     {
-      "id": "3e4dbea5-a811-494b-bdf9-763cd1d9a828",
+      "id": "e01f1de8-cae4-443d-a16f-b9d3e730e27c",
       "name": "Merge Page Scrape",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
@@ -760,7 +764,7 @@
       }
     },
     {
-      "id": "a0058a29-ddcb-49a1-adcd-30dde25c8b5a",
+      "id": "d01ea275-514b-4d47-8272-08f9f338a243",
       "name": "Prepare Extraction Input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -776,7 +780,7 @@
       "notes": "Combines source snippets and Firecrawl canonical markdown (budgeted to 22k chars) for grounded LLM extraction."
     },
     {
-      "id": "2475d5fc-45b3-477e-a51f-ae91d63195f5",
+      "id": "9dd2c654-b21c-45cc-834e-4ecf399decf2",
       "name": "Extraction Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -793,7 +797,7 @@
       }
     },
     {
-      "id": "4afd4af5-8cb7-46ff-a3fa-35a05947a7d6",
+      "id": "b5c4c2ee-e6e3-4dc3-b4ec-5a6ffab4ee7f",
       "name": "Extract Structured Facts",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -821,7 +825,7 @@
       "notes": "Structured extraction into fixed fact-sheet schema with mandatory per-field source URL tagging."
     },
     {
-      "id": "4a737484-0952-49c8-afc4-4eb16f37304c",
+      "id": "19839936-ce5b-4881-953d-ba3b16dfdb9b",
       "name": "Normalize Units & Check Gaps",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -837,7 +841,7 @@
       "notes": "Normalizes mAh, ml, g, GB, hours, minutes, INR; runs category checklists, safety watchlist scan, numeric conflict checks, and freshness checks."
     },
     {
-      "id": "39306601-f38c-40ee-95e6-551aa7d792f7",
+      "id": "672babc9-0a00-40b8-9fd1-c157508f8f04",
       "name": "Conflicts Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -854,7 +858,7 @@
       }
     },
     {
-      "id": "0246b791-2e87-4705-a627-76b1496543c6",
+      "id": "9f17bde2-b885-4ad6-9b89-34918697dbdc",
       "name": "Detect Semantic Conflicts",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -882,7 +886,7 @@
       "notes": "LLM semantic contradiction checker complementing deterministic numeric conflict checks."
     },
     {
-      "id": "123e774e-d1ff-4e39-837f-30af92ce95d1",
+      "id": "77805a20-5521-424d-86e6-b5d8c24b9dca",
       "name": "Expand Claims for Verification",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -898,7 +902,7 @@
       "notes": "Batches top 10 prioritized claims per product into 1 item so Verify Product Claims runs in a single fast LLM call per product."
     },
     {
-      "id": "93761c83-e89f-479d-9e95-5cb36c6a4e50",
+      "id": "e8fe6db1-8211-4fab-b4de-808271c580b0",
       "name": "Has Claims to Verify?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -915,7 +919,7 @@
           },
           "conditions": [
             {
-              "id": "1ee4a691-b91f-45c5-a15b-b2a97fbfde3f",
+              "id": "883c7869-6241-4b2d-9d9b-31739050de11",
               "leftValue": "={{ $json.skip_verification }}",
               "rightValue": false,
               "operator": {
@@ -933,7 +937,7 @@
       }
     },
     {
-      "id": "98c7207a-999d-44c6-9900-0cf2c89cde0c",
+      "id": "dcb1a600-b5cf-4467-a4ec-53ecd5545f12",
       "name": "Claim Verification Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -950,7 +954,7 @@
       }
     },
     {
-      "id": "853e3782-6e2f-483d-8282-2a0f05ae993d",
+      "id": "47d0ba9c-6c62-43ce-83b7-a5a05cc48d72",
       "name": "Verify Product Claims",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -978,7 +982,7 @@
       "notes": "Batched single LLM call verifying all top 10 claims per product (~5-10x faster than per-claim sequential calls)."
     },
     {
-      "id": "5752039e-294d-41b3-bec0-3a31f3f0a4c7",
+      "id": "2888ee14-8d33-44f3-9b7e-f2b0d4597859",
       "name": "Merge Verified Claims",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
@@ -992,7 +996,7 @@
       }
     },
     {
-      "id": "97c5f8b8-6401-4555-93de-808ac4094445",
+      "id": "1246624a-0bcc-4619-95f3-432c591fe55b",
       "name": "Aggregate Flags & Score",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1008,7 +1012,7 @@
       "notes": "Combines deterministic gaps/conflicts/watchlist, semantic conflicts, and claim verdicts; prioritizes safety flags first; computes transparent Trust Score."
     },
     {
-      "id": "e0622258-7fad-43c8-9d51-1cd104a3f94f",
+      "id": "dbb48cfe-a158-4582-8e25-34800414cc40",
       "name": "Plain-Language Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -1025,7 +1029,7 @@
       }
     },
     {
-      "id": "384bfbd2-d57f-4e8f-8bd8-ddd5050d402a",
+      "id": "b90fa0dd-f065-4e98-a83e-f2a8f2e2e263",
       "name": "Generate Plain-Language Summary",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -1053,7 +1057,7 @@
       "notes": "Generates consumer-friendly jargon definitions + \"What this means for you\" summary, with optional Hindi/Gujarati output."
     },
     {
-      "id": "1b96e33f-fb6b-4b84-9c5e-4452a7b0e5d1",
+      "id": "277448bb-c59f-4e8b-b934-bd69a30b6951",
       "name": "Build Comparison Matrix",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1069,7 +1073,7 @@
       "notes": "Produces single-product wrapper or evidence-only side-by-side comparison matrix across 2-3 products."
     },
     {
-      "id": "78bd45c2-8cfb-4ddb-a873-1be2b882588d",
+      "id": "c2e1db58-5df9-4a59-b99f-1cd0a6680e5a",
       "name": "Needs Comparison Narrative?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -1086,7 +1090,7 @@
           },
           "conditions": [
             {
-              "id": "fee96ae1-3982-46e4-a972-0baa56cc18e4",
+              "id": "de39729c-c26f-469f-977f-5bdb1d312cd9",
               "leftValue": "={{ $json.mode }}",
               "rightValue": "comparison",
               "operator": {
@@ -1104,7 +1108,7 @@
       }
     },
     {
-      "id": "4e38f478-bd15-4124-a84a-6eb0be88966a",
+      "id": "250dd643-6b58-4777-965f-b3316f6f2f43",
       "name": "Narrative Output Parser",
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.2,
@@ -1121,7 +1125,7 @@
       }
     },
     {
-      "id": "eebe1767-541c-4dad-9861-5b6d9f4c928a",
+      "id": "d52009e6-0bf4-4541-bce6-9ce9d27cd5ec",
       "name": "Generate Comparison Narrative",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -1149,7 +1153,7 @@
       "notes": "Writes grounded comparison narrative only when comparing 2-3 products."
     },
     {
-      "id": "1880c3cc-36ac-453d-a1f1-82e4e204daef",
+      "id": "3b4ba39e-ac73-46d5-aeac-cf9f2ded0eb0",
       "name": "Assemble Final Report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1165,7 +1169,7 @@
       "notes": "Shapes final API response covering fact sheet, red-flag report, plain-language layer, Trust Score, and optional side-by-side comparison."
     },
     {
-      "id": "68848a97-8aae-4b93-9915-db364a356882",
+      "id": "953213ef-8d98-4ded-9c57-59b15d3697e2",
       "name": "Respond 200 Report",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -1183,6 +1187,10 @@
               {
                 "name": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
               }
             ]
           }
@@ -1190,7 +1198,7 @@
       }
     },
     {
-      "id": "33b4bf52-a3b4-4b99-a7ba-505a91a4afd3",
+      "id": "3dc61be9-8ddd-40a3-951d-b28d323d1065",
       "name": "Respond 5xx Pipeline Error",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -1208,6 +1216,10 @@
               {
                 "name": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
               }
             ]
           }
@@ -1216,7 +1228,7 @@
       "notes": "Unified sanitized 5xx responder wired from output(1) of all fallible LLM chains."
     },
     {
-      "id": "6f419c24-fb79-4322-b6fb-cd3a516da002",
+      "id": "82efcb8f-43d1-41f7-a4b7-33bca8741a31",
       "name": "Gemini Model (Deterministic)",
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1.2,
@@ -1240,7 +1252,7 @@
       "notes": "Temperature 0 for identity resolution, structured extraction, conflict checks, claim audits, and JSON auto-fix."
     },
     {
-      "id": "0c5b9f09-86e9-4b32-a5b3-3e305a3c2dcb",
+      "id": "35629b3c-a00a-4239-92db-544ca478f3fd",
       "name": "Gemini Model (Narrative)",
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1.2,

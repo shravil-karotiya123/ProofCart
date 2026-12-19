@@ -672,6 +672,8 @@
         test: 'https://shravil.app.n8n.cloud/webhook-test/check-product',
         prod: 'https://shravil.app.n8n.cloud/webhook/check-product',
       };
+      const USE_LOCAL_PROXY = location.protocol === 'http:' || location.protocol === 'https:';
+      const IS_LOCAL_UI = USE_LOCAL_PROXY && /^(127\.0\.0\.1|localhost)$/i.test(location.hostname);
 
       const form = document.getElementById('test-form');
       const activeUrlEl = document.getElementById('active-url');
@@ -752,7 +754,9 @@
         singleInput.required = !isCompare && !forceInvalidPayload;
         prod1Input.required = isCompare;
         prod2Input.required = isCompare;
-        activeUrlEl.textContent = getTargetUrl();
+        activeUrlEl.textContent = (IS_LOCAL_UI && !customUrlInput.value.trim())
+          ? `${getTargetUrl()} (via local CORS-free proxy)`
+          : getTargetUrl();
         payloadPreview.textContent = JSON.stringify(buildPayload(), null, 2);
       }
 
@@ -1149,10 +1153,15 @@
 
         activeController = new AbortController();
         try {
-          const resp = await fetch(url, {
+          const useProxy = IS_LOCAL_UI && !customUrlInput.value.trim();
+          const fetchUrl = useProxy ? '/api/check-product' : url;
+          const fetchBody = useProxy
+            ? JSON.stringify({ mode: getRadio('endpointMode') || 'test', payload })
+            : JSON.stringify(payload);
+          const resp = await fetch(fetchUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
+            body: fetchBody,
             signal: activeController.signal,
           });
           const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
@@ -1191,7 +1200,9 @@
             setStatus('error', `Network/CORS error after ${elapsed}s`);
             showError(
               err.message || 'Failed to reach webhook URL.',
-              'If using Test URL, click "Execute workflow" in n8n first. For Production URL, publish ProofCart and confirm Allowed Origins is "*" on the Webhook node.'
+              location.protocol === 'file:'
+                ? 'Browser CORS blocks file:// requests to n8n webhooks. Double-click C:\\ProofCart\\ui\\start_ui.bat (or run "node C:\\ProofCart\\ui\\server.js") and open http://127.0.0.1:8787 instead.'
+                : 'If using Test URL, click "Execute workflow" in n8n first. For Production URL, publish ProofCart first.'
             );
           }
         } finally {

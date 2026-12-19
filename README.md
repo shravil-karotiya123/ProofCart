@@ -21,6 +21,14 @@ n8n orchestration pipeline for consumer protection against misleading, conflicti
 - `simulate_workflow.js` — Mock end-to-end simulation of the Code nodes, validator, and scoring formula.
 - `validate_payload.json` — Generated node-config schema validation payload.
 - `ui/index.html` — Zero-build webhook test console (supports single product, 2–3 product comparison, Test vs Production URL, English/Hindi/Gujarati, Trust Score breakdown, red flags, claim audits, plain-language jargon, comparison matrix, cURL copy, and raw JSON view).
+- `ui/server.js` & `ui/start_ui.bat` — Zero-dependency local Node.js server/proxy (`http://127.0.0.1:8787`) that avoids browser CORS/`OPTIONS` preflight errors when calling n8n Cloud webhooks.
+
+## Running the Test UI (CORS-free)
+Double-click `ui/start_ui.bat` or run:
+```bash
+node ui/server.js
+```
+Then open `http://127.0.0.1:8787` in your browser. *(On Test URL, click **Execute workflow** in n8n right before clicking **Run Truth Check**; on Production URL, publish the workflow first.)*
 
 ## Required Credentials (configure inside n8n UI — never commit keys)
 1. **Google Gemini** (`googlePalmApi`, or n8n Cloud Gateway credits) — `Gemini Model (Deterministic)` and `Gemini Model (Narrative)`
