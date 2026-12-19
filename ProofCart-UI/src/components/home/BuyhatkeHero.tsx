@@ -6,7 +6,6 @@ import {
   ExternalLink,
   HelpCircle,
   MinusCircle,
-  ShieldCheck,
 } from 'lucide-react';
 import { isValidWebhookUrl } from '@/lib/format';
 import { UI_COPY } from '@/lib/i18n';
@@ -311,26 +310,6 @@ export function BuyhatkeHero({
             <ExternalLink className="h-3 w-3 text-[#525CEB]" aria-hidden="true" />
           </button>
         ))}
-      </div>
-
-      {/* Buyhatke Image 3: Green trust stats row with flanking dashed lines */}
-      <div className="mx-auto mt-8 max-w-[920px] flex items-center gap-4">
-        <div className="hidden sm:block flex-1 border-t border-dashed border-[#A7DFC3]" />
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[12.5px] font-bold text-[#157A4B] bg-white/75 rounded-full px-5 py-1.5 backdrop-blur-sm">
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            144 Scroll Frames Synced
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            10 Audited Product Demos
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            5 Evidence Source Checks
-          </span>
-        </div>
-        <div className="hidden sm:block flex-1 border-t border-dashed border-[#A7DFC3]" />
       </div>
     </section>
   );

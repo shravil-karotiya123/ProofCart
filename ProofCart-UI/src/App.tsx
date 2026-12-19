@@ -5,7 +5,6 @@ import { Header, type ActiveRoute } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { BuyhatkeHero } from '@/components/home/BuyhatkeHero';
 import { ShowcaseGrid } from '@/components/home/ShowcaseGrid';
-import { FormulaBand } from '@/components/home/FormulaBand';
 import { AnalysisProgress } from '@/components/progress/AnalysisProgress';
 import { ProductReportView } from '@/components/report/ProductReportView';
 import { ComparisonView } from '@/components/compare/ComparisonView';
@@ -507,13 +506,6 @@ export default function App() {
                   <ShowcaseGrid
                     onOpenProduct={openSampleById}
                     onAddToCompare={handleAddToCompare}
-                  />
-
-                  <FormulaBand
-                    onCheckNow={() => {
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                      document.getElementById('global-search-input')?.focus();
-                    }}
                   />
                 </motion.div>
               )}
