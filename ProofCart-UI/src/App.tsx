@@ -551,12 +551,6 @@ export default function App() {
                     product={activeReport}
                     language={language}
                     onCompareProduct={() => handleAddToCompare(activeReport.sample_id || 'pink-tws-earbuds')}
-                    onSwitchProduct={() =>
-                      handleOpenFeaturePicker(
-                        (activeReport.feature_executed as ProofCartFeature) || 'source_fact_sheet',
-                        activeReport.sample_id ? [activeReport.sample_id] : undefined
-                      )
-                    }
                     onCheckAnother={() => {
                       setFormError(null);
                       setActiveRoute('home');

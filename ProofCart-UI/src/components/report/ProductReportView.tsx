@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { AlertTriangle, Printer } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Printer } from 'lucide-react';
 import { Button, SampleDataNotice } from '@/components/ui/Primitives';
+import { SHOWCASE_PRODUCTS } from '@/data/showcaseCatalog';
 import { EvidenceRail } from '@/components/report/EvidenceRail';
 import { SafetyFlagsPanel } from '@/components/report/SafetyFlagsPanel';
 import { RedFlagsList } from '@/components/report/RedFlagsList';
@@ -16,22 +17,38 @@ interface ProductReportViewProps {
   product: ProductReportRecord;
   language: SupportedLanguage;
   onCompareProduct: () => void;
-  onSwitchProduct: () => void;
   onCheckAnother: () => void;
   onOpenSettings: () => void;
+}
+
+function resolveProductLink(product: ProductReportRecord): string | null {
+  if (product.product_url && /^https?:\/\//i.test(product.product_url)) {
+    return product.product_url;
+  }
+  if (product.sample_id) {
+    const matched = SHOWCASE_PRODUCTS.find((item) => item.id === product.sample_id);
+    if (matched?.productUrl) return matched.productUrl;
+  }
+  if (product.execution_source === 'live_pipeline') {
+    const livePriceUrl = product.fact_sheet.price_observations.find((p) =>
+      /^https?:\/\//i.test(p.source_url) && !/\.example\//i.test(p.source_url)
+    )?.source_url;
+    if (livePriceUrl) return livePriceUrl;
+  }
+  return null;
 }
 
 export function ProductReportView({
   product,
   language,
   onCompareProduct,
-  onSwitchProduct,
   onCheckAnother,
   onOpenSettings,
 }: ProductReportViewProps) {
   const [highlightedSourceId, setHighlightedSourceId] = useState<string | null>(null);
   const copy = UI_COPY[language];
   const catalog = getSourcesCatalog(product);
+  const productLink = resolveProductLink(product);
 
   const safetyFlags = product.red_flags.flags.filter((f) => f.is_safety_flag);
   const otherFlags = product.red_flags.flags.filter((f) => !f.is_safety_flag);
@@ -92,9 +109,22 @@ export function ProductReportView({
               <Printer className="h-4 w-4" aria-hidden="true" />
               <span>Print report</span>
             </Button>
-            <Button variant="secondary" size="compact" onClick={onSwitchProduct}>
-              Switch product
-            </Button>
+            {productLink ? (
+              <a
+                href={productLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 font-sans font-semibold whitespace-nowrap transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-white text-ink border border-border hover:border-primary/50 hover:bg-primary-soft/40 min-h-[38px] px-3.5 text-[13.5px] leading-[1.3] rounded-lg"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span>Open Product</span>
+              </a>
+            ) : (
+              <Button variant="secondary" size="compact" disabled title="No direct product link configured yet">
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span>Open Product</span>
+              </Button>
+            )}
             <Button variant="secondary" size="compact" onClick={onCheckAnother}>
               {copy.checkAnotherAction}
             </Button>

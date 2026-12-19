@@ -20,6 +20,7 @@ export interface ShowcaseProduct {
   reportCategory: ProductCategory;
   variant: string;
   highlightNote: string;
+  productUrl?: string;
 }
 
 export const SHOWCASE_PRODUCTS: ShowcaseProduct[] = [
@@ -42,6 +43,7 @@ export const SHOWCASE_PRODUCTS: ShowcaseProduct[] = [
     reportCategory: 'electronics',
     variant: 'Blush Pink Transparent Case',
     highlightNote: 'LED case shows percentage, but BIS R-number was not disclosed on the listing.',
+    productUrl: 'https://www.amazon.in/Wireless-Earbuds-Display-Charging-Indicator/dp/B0GDMWHG33',
   },
   {
     id: 'noise-over-ear-headphones',
@@ -101,6 +103,7 @@ export const SHOWCASE_PRODUCTS: ShowcaseProduct[] = [
     reportCategory: 'electronics',
     variant: 'Deep Navy · 256 GB',
     highlightNote: 'Official datasheet confirms IP68 dust/water rating and regional warranty terms.',
+    productUrl: 'https://www.flipkart.com/apple-iphone-17-pro-max-deep-blue-256-gb/p/itmf29b1195d8621',
   },
   {
     id: 'lg-qned-ai-tv',
@@ -120,6 +123,7 @@ export const SHOWCASE_PRODUCTS: ShowcaseProduct[] = [
     reportCategory: 'electronics',
     variant: '55-inch 4K QNED Mini LED',
     highlightNote: 'Visible BEE energy consumption figure matches annual kWh spec disclosure.',
+    productUrl: 'https://www.croma.com/lg-evo-ai-165-cm-65-inch-3-star-qned-mini-led-4k-ultra-hd-smart-webos-tv-with-intelligent-voice-recognition-2026-model-/p/322610',
   },
 
   // 3. Footwear & Apparel (Soft Rose container — 3 unique images)
@@ -141,6 +145,7 @@ export const SHOWCASE_PRODUCTS: ShowcaseProduct[] = [
     reportCategory: 'electronics',
     variant: 'Black / White Mesh',
     highlightNote: 'Marketplace seller lists generic "memory foam" without density or return-window parity.',
+    productUrl: 'https://redtape.com/products/red-tape-athleisure-sports-shoes-for-men-in-black-whiteathleisure-sports-shoes-rso5016',
   },
   {
     id: 'wide-leg-denim-jeans',
@@ -200,6 +205,7 @@ export const SHOWCASE_PRODUCTS: ShowcaseProduct[] = [
     reportCategory: 'cosmetics',
     variant: '80 ml × 3 Tubes (Salicylic + Niacinamide)',
     highlightNote: 'Active percentages (2% Salicylic Acid + 2% Niacinamide) match pack copy; check batch expiry before use.',
+    productUrl: 'https://www.purplle.com/product/sali-cinamide-anti-acne-face-wash-with-2-percentage-salicylic-acid-and-2-percentage-niacinamide-100-ml-41',
   },
 
   // 5. Watches & Wearables (Soft Yellow container — 1 spotlight image)
@@ -221,6 +227,7 @@ export const SHOWCASE_PRODUCTS: ShowcaseProduct[] = [
     reportCategory: 'electronics',
     variant: 'Matte Black Strap · WR 30M',
     highlightNote: 'Seller copy calls WR 30M "waterproof"; standard ISO rating covers splashes and rain only.',
+    productUrl: 'https://www.myntra.com/watches/reactionkennethcole/reaction-kenneth-cole-men-black-patterned-dial--black-bracelet-style-straps-analogue-and-digital-watch/17794176/buy',
   },
 ];
 
@@ -295,6 +302,7 @@ export function buildShowcaseReport(productId: string): ProductReportRecord | nu
     product_index: 0,
     sample_id: item.id,
     is_sample: true,
+    product_url: item.productUrl,
     canonical_name: item.fullTitle,
     category: item.reportCategory,
     successful_source_count: 3,

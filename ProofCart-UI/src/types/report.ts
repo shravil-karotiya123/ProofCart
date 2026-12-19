@@ -252,6 +252,8 @@ export interface ProductReportRecord {
   /** Present when loaded from built-in sample dataset */
   is_sample?: boolean;
   sample_id?: string;
+  /** Optional direct external product listing URL */
+  product_url?: string;
   /** Present when processed through the production n8n webhook */
   execution_source?: 'live_pipeline' | 'n8n_static_data';
   feature_executed?: ProofCartFeature | null;
