@@ -7,7 +7,6 @@ import {
   HelpCircle,
   MinusCircle,
 } from 'lucide-react';
-import { isValidWebhookUrl } from '@/lib/format';
 import { UI_COPY } from '@/lib/i18n';
 import type { ProofCartFeature, ProofCartSettings, SupportedLanguage } from '@/types/report';
 
@@ -34,17 +33,14 @@ interface BuyhatkeHeroProps {
  */
 export function BuyhatkeHero({
   language,
-  settings,
   onOpenSample,
   onOpenFeature,
   onOpenFeaturePicker,
   onOpenCompareSample,
-  onOpenSettings,
   onFocusSearch,
 }: BuyhatkeHeroProps) {
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const copy = UI_COPY[language];
-  const isLive = !settings.preferSampleMode && isValidWebhookUrl(settings.webhookUrl);
 
   const scrollCarousel = () => {
     carouselRef.current?.scrollBy({ left: 320, behavior: 'smooth' });
@@ -54,25 +50,16 @@ export function BuyhatkeHero({
     <section className="mx-auto w-full max-w-page px-4 pt-8 pb-8 sm:px-6 lg:px-8">
       {/* Centered Hero */}
       <div className="mx-auto max-w-[820px] flex flex-col items-center text-center">
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="inline-flex items-center gap-2 rounded-full border border-[#BCE5D1] bg-[#E8F8F0]/95 px-4 py-1.5 text-[13px] font-semibold text-[#157A4B] shadow-sm backdrop-blur-sm hover:bg-[#DCF4E7] transition-colors"
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{isLive ? 'Live n8n Engine Connected' : 'Proof Engine Ready (Sample Library)'}</span>
-        </button>
-
-        <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-          Product Truth &amp; Evidence Checker
+        <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+          {copy.heroEyebrow}
         </p>
 
         <h1 className="mt-2 font-display text-[36px] sm:text-[50px] lg:text-[58px] font-bold leading-[1.08] tracking-[-0.03em] text-[#0F172A]">
-          Welcome to ProofCart
+          {copy.heroTitle}
         </h1>
 
         <p className="mt-3 max-w-[54ch] text-[15px] sm:text-[18px] leading-[1.5] text-slate-600 bg-white/60 rounded-2xl sm:rounded-full px-4 py-1.5 backdrop-blur-[2px]">
-          {copy.heroSubtitle} Scroll to watch products move behind the page.
+          {copy.heroSubtitle}
         </p>
       </div>
 
@@ -83,7 +70,7 @@ export function BuyhatkeHero({
           className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 pb-2"
         >
           {/* Card 1: Red Flags & Conflicts */}
-          <article className="flex flex-col rounded-[22px] border border-[#E6EAF5] bg-white/92 p-3.5 shadow-soft backdrop-blur-md">
+          <article className="flex flex-col rounded-[22px] border border-white/90 bg-white/[0.86] p-3.5 shadow-soft backdrop-blur-xl">
             <div className="flex h-[196px] flex-col justify-center rounded-2xl border border-[#ECEFF7] bg-[#F8FAFE] p-4">
               <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm text-[12px]">
                 <div className="flex items-center justify-between mb-2">
@@ -106,9 +93,9 @@ export function BuyhatkeHero({
               </div>
             </div>
             <div className="flex flex-1 flex-col px-2 pt-4 pb-1">
-              <h2 className="font-display text-[18px] font-bold text-ink">Conflict Alerts</h2>
+              <h2 className="font-display text-[18px] font-bold text-ink">{copy.fnConflictTitle}</h2>
               <p className="mt-1.5 flex-1 text-[13.5px] leading-[1.45] text-slate-600">
-                Flags disagreements in battery hours, material blends, and seller wording side by side.
+                {copy.fnConflictDesc}
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -116,21 +103,21 @@ export function BuyhatkeHero({
                   onClick={() => onOpenFeature('conflict_alerts', 'dermaglow-spf50')}
                   className="min-h-[40px] text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2 whitespace-nowrap"
                 >
-                  Quick Demo
+                  {copy.quickDemo}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFeaturePicker('conflict_alerts', ['boat-airdopes-141'])}
                   className="min-h-[42px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm whitespace-nowrap"
                 >
-                  Choose Product
+                  {copy.chooseProduct}
                 </button>
               </div>
             </div>
           </article>
 
           {/* Card 2: Fair Evidence Compare */}
-          <article className="flex flex-col rounded-[22px] border border-[#E6EAF5] bg-white/92 p-3.5 shadow-soft backdrop-blur-md">
+          <article className="flex flex-col rounded-[22px] border border-white/90 bg-white/[0.86] p-3.5 shadow-soft backdrop-blur-xl">
             <div className="flex h-[196px] flex-col justify-center rounded-2xl border border-[#ECEFF7] bg-[#F8FAFE] p-4">
               <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm text-[11.5px]">
                 <div className="grid grid-cols-3 border-b border-slate-100 pb-1.5 font-bold text-ink">
@@ -156,9 +143,9 @@ export function BuyhatkeHero({
               </div>
             </div>
             <div className="flex flex-1 flex-col px-2 pt-4 pb-1">
-              <h2 className="font-display text-[18px] font-bold text-ink">Evidence Compare</h2>
+              <h2 className="font-display text-[18px] font-bold text-ink">{copy.fnCompareTitle}</h2>
               <p className="mt-1.5 flex-1 text-[13.5px] leading-[1.45] text-slate-600">
-                Compare 2 or 3 products fairly in one view — never ranked by price or star ratings.
+                {copy.fnCompareDesc}
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -166,21 +153,21 @@ export function BuyhatkeHero({
                   onClick={() => onOpenCompareSample(['dermaglow-spf50', 'pureshield-mineral-spf50'])}
                   className="min-h-[40px] text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2 whitespace-nowrap"
                 >
-                  Skincare
+                  {copy.skincareDemo}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFeaturePicker('evidence_compare')}
                   className="min-h-[42px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm whitespace-nowrap"
                 >
-                  Choose &amp; Compare
+                  {copy.fnCompareCta}
                 </button>
               </div>
             </div>
           </article>
 
           {/* Card 3: Claim Verification */}
-          <article className="flex flex-col rounded-[22px] border border-[#E6EAF5] bg-white/92 p-3.5 shadow-soft backdrop-blur-md">
+          <article className="flex flex-col rounded-[22px] border border-white/90 bg-white/[0.86] p-3.5 shadow-soft backdrop-blur-xl">
             <div className="flex h-[196px] flex-col justify-center gap-2 rounded-2xl border border-[#ECEFF7] bg-[#F8FAFE] p-4">
               <div className="flex items-center justify-between rounded-lg border border-[#BCE5D1] bg-[#E8F8F0] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#157A4B]">
                 <span>IPX4 splash rated</span>
@@ -200,9 +187,9 @@ export function BuyhatkeHero({
               </div>
             </div>
             <div className="flex flex-1 flex-col px-2 pt-4 pb-1">
-              <h2 className="font-display text-[18px] font-bold text-ink">Claim Verifier</h2>
+              <h2 className="font-display text-[18px] font-bold text-ink">{copy.fnClaimTitle}</h2>
               <p className="mt-1.5 flex-1 text-[13.5px] leading-[1.45] text-slate-600">
-                Classifies marketing promises as Supported, Unsupported, Contradicted, or Vague.
+                {copy.fnClaimDesc}
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -210,21 +197,21 @@ export function BuyhatkeHero({
                   onClick={() => onOpenFeature('claim_verifier', 'nutricrunch-granola')}
                   className="min-h-[40px] text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2 whitespace-nowrap"
                 >
-                  Food Demo
+                  {copy.foodDemo}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFeaturePicker('claim_verifier', ['dermaglow-spf50'])}
                   className="min-h-[42px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm whitespace-nowrap"
                 >
-                  Choose Product
+                  {copy.chooseProduct}
                 </button>
               </div>
             </div>
           </article>
 
           {/* Card 4: Fact Sheet & Sources */}
-          <article className="flex flex-col rounded-[22px] border border-[#E6EAF5] bg-white/92 p-3.5 shadow-soft backdrop-blur-md">
+          <article className="flex flex-col rounded-[22px] border border-white/90 bg-white/[0.86] p-3.5 shadow-soft backdrop-blur-xl">
             <div className="flex h-[196px] flex-col justify-center rounded-2xl border border-[#ECEFF7] bg-[#F8FAFE] p-4">
               <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm text-[11.5px] space-y-2">
                 <div className="flex justify-between">
@@ -248,9 +235,9 @@ export function BuyhatkeHero({
               </div>
             </div>
             <div className="flex flex-1 flex-col px-2 pt-4 pb-1">
-              <h2 className="font-display text-[18px] font-bold text-ink">Source Fact Sheet</h2>
+              <h2 className="font-display text-[18px] font-bold text-ink">{copy.fnFactTitle}</h2>
               <p className="mt-1.5 flex-1 text-[13.5px] leading-[1.45] text-slate-600">
-                Consolidates specs, ingredients, expiry, and certifications with clickable [S#] citations.
+                {copy.fnFactDesc}
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -258,14 +245,14 @@ export function BuyhatkeHero({
                   onClick={onFocusSearch}
                   className="min-h-[40px] text-[13.5px] font-semibold text-[#5250E4] hover:underline px-2 py-2 whitespace-nowrap"
                 >
-                  Paste Link
+                  {copy.pasteLink}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFeaturePicker('source_fact_sheet', ['lg-qned-ai-tv'])}
                   className="min-h-[42px] rounded-xl bg-[#525CEB] px-3.5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors shadow-sm whitespace-nowrap"
                 >
-                  Choose Product
+                  {copy.chooseProduct}
                 </button>
               </div>
             </div>
@@ -285,7 +272,7 @@ export function BuyhatkeHero({
 
       {/* Buyhatke Image 3: "Test it live on" rounded pills row */}
       <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
-        <span className="text-[13.5px] font-medium text-slate-600 mr-1">Test it live on</span>
+        <span className="text-[13.5px] font-medium text-slate-600 mr-1">{copy.testLiveOn}</span>
         {[
           { label: 'boAt Airdopes 141', dot: '#1E293B', id: 'boat-airdopes-141' },
           { label: 'Noise Over-Ear', dot: '#525CEB', id: 'noise-over-ear-headphones' },

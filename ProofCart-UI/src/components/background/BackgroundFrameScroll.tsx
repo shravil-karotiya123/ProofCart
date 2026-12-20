@@ -11,11 +11,10 @@ import { useCanvasRenderer } from '@/hooks/useCanvasRenderer';
  */
 export function BackgroundFrameScroll() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const frameHudRef = useRef<HTMLSpanElement | null>(null);
   const currentTargetFrameRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
 
-  const { imagesRef, progress, loadedCount, totalCount } = useImageSequence((loadedIdx) => {
+  const { imagesRef } = useImageSequence((loadedIdx) => {
     // Immediately repaint if frame 0 or the currently desired scroll frame just decoded
     if (loadedIdx === 0 || Math.abs(loadedIdx - currentTargetFrameRef.current) <= 2) {
       drawFrame(currentTargetFrameRef.current, true);
@@ -44,11 +43,6 @@ export function BackgroundFrameScroll() {
 
       currentTargetFrameRef.current = frameIdx;
       drawFrame(frameIdx);
-
-      if (frameHudRef.current) {
-        const padded = String(frameIdx + 1).padStart(3, '0');
-        frameHudRef.current.textContent = `${padded} / ${FRAME_COUNT}`;
-      }
     };
 
     const scheduleFrame = () => {
@@ -77,36 +71,13 @@ export function BackgroundFrameScroll() {
   }, [drawFrame]);
 
   return (
-    <>
-      <div
-        className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden bg-[#F2F2F2]"
-        aria-hidden="true"
-      >
-        <canvas ref={canvasRef} className="block h-full w-full" />
-        {/* Delicate light frosted wash so swirling 3D products stay visible while foreground typography holds high contrast */}
-        <div className="absolute inset-0 bg-gradient-to-b from-white/50 via-white/[0.22] to-white/50" />
-      </div>
-
-      {/* Subtle corner sync / frame preload badge (passive, zero layout shift) */}
-      <div
-        className="fixed bottom-4 right-4 z-30 hidden sm:flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/85 px-3 py-1.5 text-[11px] font-medium text-slate-600 shadow-sm backdrop-blur-md pointer-events-none no-print"
-        aria-hidden="true"
-      >
-        <span
-          className={
-            loadedCount >= totalCount
-              ? 'h-2 w-2 rounded-full bg-emerald-500'
-              : 'h-2 w-2 rounded-full bg-[#525CEB] animate-pulse'
-          }
-        />
-        <span className="tabular-nums">
-          {loadedCount < totalCount ? `Loading frames ${progress}%` : 'Scroll sync'}
-        </span>
-        <span className="text-slate-300">|</span>
-        <span ref={frameHudRef} className="tabular-nums text-slate-800">
-          001 / {FRAME_COUNT}
-        </span>
-      </div>
-    </>
+    <div
+      className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden bg-[#F2F2F2] no-print"
+      aria-hidden="true"
+    >
+      <canvas ref={canvasRef} className="block h-full w-full" />
+      {/* Delicate light frosted wash so swirling 3D products stay visible while foreground typography holds high contrast */}
+      <div className="absolute inset-0 bg-gradient-to-b from-white/50 via-white/[0.22] to-white/50" />
+    </div>
   );
 }

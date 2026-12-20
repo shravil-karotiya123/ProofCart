@@ -1,17 +1,77 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, RefreshCw, ShieldCheck, Star } from 'lucide-react';
+import { ArrowRight, ExternalLink, RefreshCw, ShieldCheck, Star } from 'lucide-react';
 import { formatCurrency } from '@/lib/format';
 import {
   fetchDashboardFeed,
   mapGenreToCategory,
+  type LiveFeedGenre,
   type LiveFeedProduct,
   type LiveFeedResponse,
 } from '@/lib/liveFeed';
 import { cn } from '@/lib/cn';
-import type { RequestedCategory } from '@/types/report';
+import { UI_COPY } from '@/lib/i18n';
+import type { RequestedCategory, SupportedLanguage } from '@/types/report';
 
 interface LiveGenreFeedProps {
-  onCheckProduct: (query: string, category: RequestedCategory) => void;
+  language?: SupportedLanguage;
+  onCheckProduct: (query: string, category: RequestedCategory, imageUrl?: string) => void;
+}
+
+const GENRE_STYLES: Record<
+  string,
+  { subtitle: string; bgClass: string; accentText: string }
+> = {
+  audio: {
+    subtitle: 'ANC vs ENC checks & battery conflicts',
+    bgClass: 'bg-[#EEEDFE]/90 border-[#DCD9FE]',
+    accentText: 'text-[#4A47D5]',
+  },
+  phones_tv: {
+    subtitle: 'Energy labels, warranty & IP ratings',
+    bgClass: 'bg-[#EBF5FF]/90 border-[#CFE5FC]',
+    accentText: 'text-[#1D5FAD]',
+  },
+  apparel: {
+    subtitle: 'Fabric blends, GSM & sole disclosures',
+    bgClass: 'bg-[#FFF0F3]/90 border-[#F9D5DD]',
+    accentText: 'text-[#A52246]',
+  },
+  skincare: {
+    subtitle: 'Active percentages, INCI & CDSCO checks',
+    bgClass: 'bg-[#EAFBF1]/90 border-[#C3EBD4]',
+    accentText: 'text-[#157A4B]',
+  },
+  watches: {
+    subtitle: 'WR rating truth & warranty coverage',
+    bgClass: 'bg-[#FFF9E6]/90 border-[#F5E3A8]',
+    accentText: 'text-[#805000]',
+  },
+  packaged_food: {
+    subtitle: 'Ingredients, allergens & nutrition facts',
+    bgClass: 'bg-[#FFF3E8]/90 border-[#F8D8BE]',
+    accentText: 'text-[#B45309]',
+  },
+};
+
+const DEFAULT_GENRE_STYLE = {
+  subtitle: 'Live marketplace listings',
+  bgClass: 'bg-white/90 border-slate-200',
+  accentText: 'text-[#4A47D5]',
+};
+
+function getStoreBadge(store: string): { bg: string; glyph: string } {
+  const s = store.toLowerCase();
+  if (s.includes('amazon')) return { bg: 'bg-[#FEF3C7] text-[#1E293B]', glyph: 'a' };
+  if (s.includes('flipkart')) return { bg: 'bg-[#FDE047] text-[#1D4ED8]', glyph: 'f' };
+  if (s.includes('nykaa')) return { bg: 'bg-[#FCE7F3] text-[#BE185D]', glyph: 'N' };
+  if (s.includes('myntra')) return { bg: 'bg-[#FFE4E6] text-[#E11D48]', glyph: 'M' };
+  if (s.includes('blinkit')) return { bg: 'bg-[#FEF08A] text-[#15803D]', glyph: 'b' };
+  if (s.includes('zepto')) return { bg: 'bg-[#F3E8FF] text-[#6B21A8]', glyph: 'z' };
+  if (s.includes('croma')) return { bg: 'bg-[#DCFCE7] text-[#0F766E]', glyph: 'c' };
+  return {
+    bg: 'bg-slate-100 text-slate-700',
+    glyph: (store.trim()[0] || 'S').toUpperCase(),
+  };
 }
 
 function formatRelativeTime(iso: string | null): string {
@@ -27,45 +87,30 @@ function formatRelativeTime(iso: string | null): string {
   return `${diffDay}d ago`;
 }
 
-function FeedImage({ src, alt }: { src: string; alt: string }) {
-  const [hidden, setHidden] = useState(false);
-  if (hidden || !/^https?:\/\//i.test(src)) {
-    return (
-      <div className="flex h-[132px] w-full items-center justify-center rounded-xl bg-slate-50 text-[12px] font-medium text-slate-400">
-        No preview
-      </div>
-    );
-  }
-  return (
-    <div className="flex h-[132px] w-full items-center justify-center rounded-xl bg-white p-2">
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        onError={() => setHidden(true)}
-        className="h-full w-full object-contain rounded-lg"
-      />
-    </div>
-  );
-}
-
 /**
- * Isolated live multi-genre dashboard feed backed by the standalone n8n workflow
- * ("Refresh ProofCart Dashboard Feed") and built-in n8n Data Table.
- * Renders nothing if the feed workflow is unavailable or disabled.
+ * Replaces the static ShowcaseGrid with live cached multi-genre products from n8n Data Table,
+ * reusing the exact pastel category containers and pop-out hover card behavior.
  */
-export function LiveGenreFeed({ onCheckProduct }: LiveGenreFeedProps) {
+export function LiveGenreFeed({ language = 'en', onCheckProduct }: LiveGenreFeedProps) {
+  const copy = UI_COPY[language];
   const [feed, setFeed] = useState<LiveFeedResponse | null>(null);
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
-  const [reloading, setReloading] = useState(false);
+  const [showAllProducts, setShowAllProducts] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const loadFeed = useCallback(async (signal?: AbortSignal) => {
-    setReloading(true);
+    setLoading(true);
+    setLoadFailed(false);
     const data = await fetchDashboardFeed(signal);
     if (!signal?.aborted) {
-      if (data && data.genres.length > 0) setFeed(data);
-      else setFeed(null);
-      setReloading(false);
+      if (data && data.genres.length > 0) {
+        setFeed(data);
+        setLoadFailed(false);
+      } else {
+        setLoadFailed(true);
+      }
+      setLoading(false);
     }
   }, []);
 
@@ -75,168 +120,362 @@ export function LiveGenreFeed({ onCheckProduct }: LiveGenreFeedProps) {
     return () => controller.abort();
   }, [loadFeed]);
 
-  if (!feed || feed.genres.length === 0) return null;
-
-  const visibleItems: LiveFeedProduct[] =
-    selectedGenre === 'all'
-      ? feed.genres.flatMap((g) => g.items.slice(0, 2))
-      : feed.genres.find((g) => g.genreKey === selectedGenre)?.items || [];
+  const visibleGenres: LiveFeedGenre[] = feed
+    ? selectedGenre === 'all'
+      ? feed.genres
+      : feed.genres.filter((g) => g.genreKey === selectedGenre)
+    : [];
 
   return (
     <section
-      id="live-genre-feed"
-      aria-labelledby="live-feed-heading"
-      className="mx-auto w-full max-w-page px-4 pt-6 pb-8 sm:px-6 lg:px-8"
+      id="showcase-section"
+      aria-labelledby="showcase-heading"
+      className="mx-auto w-full max-w-page px-4 pt-8 pb-16 sm:px-6 lg:px-8"
     >
-      <div className="rounded-[28px] border border-[#DCE2F0] glass-panel p-5 sm:p-6 shadow-soft">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BCE5D1] bg-[#E8F8F0] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#157A4B]">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                Refreshes every {feed.refreshIntervalHours || 6}h
-              </span>
-              {feed.lastRefreshedAt && (
-                <span className="text-[12px] font-medium text-muted tabular-nums">
-                  Updated {formatRelativeTime(feed.lastRefreshedAt)}
-                </span>
-              )}
-            </div>
-            <h2
-              id="live-feed-heading"
-              className="mt-2 font-display text-[24px] sm:text-[30px] font-bold leading-[1.15] tracking-[-0.02em] text-[#0F172A]"
-            >
-              Live Across{' '}
-              <span className="inline-block bg-[#FDF0B5] px-2.5 py-0.5 text-[#0F172A]">
-                All Genres
-              </span>
-            </h2>
-            <p className="mt-1 text-[13.5px] text-slate-600">
-              Cached live Indian marketplace prices across {feed.genres.length} genres ({feed.totalItems} products). Tap Check Truth to audit any item.
-            </p>
-          </div>
-
+      {/* Centered heading matching the original static showcase */}
+      <div className="text-center">
+        <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BCE5D1] bg-[#E8F8F0] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#157A4B]">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+            {copy.refreshesEvery} {feed?.refreshIntervalHours || 6}h
+          </span>
+          {feed?.lastRefreshedAt && (
+            <span className="text-[12px] font-medium text-muted tabular-nums">
+              {formatRelativeTime(feed.lastRefreshedAt)}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => loadFeed()}
-            disabled={reloading}
-            className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D7DAFE] bg-[#EEF0FF] px-3.5 text-[13px] font-semibold text-[#4A47D5] hover:bg-[#E1E4FE] transition-colors disabled:opacity-60"
+            disabled={loading}
+            className="inline-flex items-center gap-1 rounded-full border border-[#D7DAFE] bg-[#EEF0FF] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#4A47D5] hover:bg-[#E1E4FE] transition-colors disabled:opacity-60"
           >
-            <RefreshCw className={cn('h-3.5 w-3.5', reloading && 'animate-spin')} aria-hidden="true" />
-            <span>Reload feed</span>
+            <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} aria-hidden="true" />
+            <span>{copy.reloadLabel}</span>
           </button>
         </div>
 
-        {/* Genre selector chips */}
-        <div className="mt-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <h2
+          id="showcase-heading"
+          className="font-display text-[30px] sm:text-[40px] lg:text-[44px] font-bold leading-[1.15] tracking-[-0.025em] text-[#0F172A]"
+        >
+          {copy.liveHeadingPrefix}{' '}
+          <span className="inline-block bg-[#FDF0B5] px-3 py-0.5 text-[#0F172A]">
+            {copy.liveHeadingHighlight}
+          </span>
+        </h2>
+        <p className="mt-2.5 text-[15px] sm:text-[16px] text-slate-600">
+          {copy.liveSubtitle}
+        </p>
+      </div>
+
+      {/* Loading skeleton */}
+      {loading && !feed && (
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="h-[340px] animate-pulse rounded-[28px] border border-slate-200/80 bg-white/70 p-6"
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Offline / empty fallback */}
+      {!loading && loadFailed && !feed && (
+        <div className="mx-auto mt-8 max-w-[540px] rounded-2xl border border-slate-200 bg-white/95 p-6 text-center shadow-soft">
+          <p className="text-[14.5px] font-medium text-ink">
+            {copy.liveLoadError}
+          </p>
+          <p className="mt-1 text-[13px] text-slate-500">
+            {copy.liveLoadErrorSub}
+          </p>
           <button
             type="button"
-            aria-pressed={selectedGenre === 'all'}
-            onClick={() => setSelectedGenre('all')}
-            className={cn(
-              'shrink-0 rounded-xl border px-3.5 py-1.5 text-[13px] font-medium transition-colors',
-              selectedGenre === 'all'
-                ? 'border-[#525CEB] bg-[#525CEB] text-white'
-                : 'border-[#DCE2F0] bg-white text-ink hover:border-[#525CEB] hover:text-[#4A47D5]'
-            )}
+            onClick={() => loadFeed()}
+            className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#525CEB] px-4 text-[13px] font-semibold text-white hover:bg-[#4340C8] transition-colors"
           >
-            All Genres ({feed.genres.length})
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{copy.retryFeed}</span>
           </button>
-          {feed.genres.map((genre) => {
-            const active = selectedGenre === genre.genreKey;
-            return (
-              <button
-                key={genre.genreKey}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedGenre(genre.genreKey)}
-                className={cn(
-                  'shrink-0 rounded-xl border px-3.5 py-1.5 text-[13px] font-medium transition-colors',
-                  active
-                    ? 'border-[#525CEB] bg-[#525CEB] text-white'
-                    : 'border-[#DCE2F0] bg-white text-ink hover:border-[#525CEB] hover:text-[#4A47D5]'
-                )}
-              >
-                {genre.genreLabel}
-              </button>
-            );
-          })}
         </div>
+      )}
 
-        {/* Lightweight real-time product cards */}
-        <div className="mt-5 grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {visibleItems.map((item) => {
-            const priceLabel =
-              item.extractedPrice !== null && item.extractedPrice > 0
-                ? formatCurrency(item.extractedPrice, item.currency || 'INR')
-                : item.priceRaw || 'Price unavailable';
-            const hasLink = /^https?:\/\//i.test(item.link);
-
-            return (
-              <article
-                key={item.id}
-                className="flex flex-col rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition-shadow hover:shadow-md"
-              >
-                <FeedImage src={item.image} alt={item.title} />
-
-                <div className="mt-3 flex flex-1 flex-col min-w-0">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="rounded-md bg-[#EEF0FF] px-2 py-0.5 font-semibold text-[#4A47D5] truncate">
-                      {item.genreLabel}
-                    </span>
-                    <span className="font-medium text-slate-500 truncate">{item.store}</span>
-                  </div>
-
-                  <h3 className="mt-2 text-[13.5px] font-semibold text-ink leading-snug line-clamp-2">
-                    {item.title}
-                  </h3>
-
-                  <div className="mt-2 flex items-baseline justify-between gap-2">
-                    <span className="font-display text-[17px] font-bold text-[#0F172A] tabular-nums">
-                      {priceLabel}
-                    </span>
-                    {item.rating !== null && (
-                      <span className="inline-flex items-center gap-1 text-[12px] font-medium text-muted tabular-nums">
-                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
-                        <span>{item.rating.toFixed(1)}</span>
-                        {item.reviews !== null && (
-                          <span className="text-slate-400">({item.reviews.toLocaleString('en-IN')})</span>
-                        )}
-                      </span>
-                    )}
-                  </div>
-
-                  {item.delivery && (
-                    <p className="mt-1 text-[11.5px] text-slate-500 line-clamp-1">{item.delivery}</p>
+      {/* Genre filter chips */}
+      {feed && (
+        <>
+          <div className="mt-7 flex items-center justify-start sm:justify-center gap-2.5 overflow-x-auto no-scrollbar pb-2">
+            <button
+              type="button"
+              aria-pressed={selectedGenre === 'all'}
+              onClick={() => setSelectedGenre('all')}
+              className={cn(
+                'inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-4 py-2 text-[13.5px] font-medium transition-all',
+                selectedGenre === 'all'
+                  ? 'border-[#525CEB] bg-[#525CEB] text-white shadow-sm'
+                  : 'border-[#DCE2F0] bg-white/90 text-ink hover:border-[#525CEB] hover:text-[#5250E4] backdrop-blur-sm'
+              )}
+            >
+              <span>{copy.allGenres}</span>
+            </button>
+            {feed.genres.map((genre) => {
+              const active = selectedGenre === genre.genreKey;
+              return (
+                <button
+                  key={genre.genreKey}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedGenre(genre.genreKey)}
+                  className={cn(
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-4 py-2 text-[13.5px] font-medium transition-all',
+                    active
+                      ? 'border-[#525CEB] bg-[#525CEB] text-white shadow-sm'
+                      : 'border-[#DCE2F0] bg-white/90 text-ink hover:border-[#525CEB] hover:text-[#5250E4] backdrop-blur-sm'
                   )}
+                >
+                  <span>{copy.genreLabels[genre.genreKey] || genre.genreLabel}</span>
+                </button>
+              );
+            })}
+          </div>
 
-                  <div className="mt-3 flex items-center gap-2 pt-2.5 border-t border-slate-100 mt-auto">
+          {/* Pastel Category Containers with pop-out hover cards */}
+          <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {visibleGenres.map((genre) => {
+              const style = GENRE_STYLES[genre.genreKey] || DEFAULT_GENRE_STYLE;
+              const isExpanded = selectedGenre === genre.genreKey;
+              const showFullGenre = isExpanded || showAllProducts;
+              const displayedItems = showFullGenre ? genre.items : genre.items.slice(0, 3);
+              if (displayedItems.length === 0) return null;
+
+              const colSpan = visibleGenres.length === 1 ? 'lg:col-span-12' : 'lg:col-span-4';
+              const innerGrid = isExpanded
+                ? 'grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-3'
+                : 'grid-cols-1 min-[480px]:grid-cols-2';
+
+              return (
+                <div
+                  key={genre.genreKey}
+                  className={cn(
+                    'relative rounded-[28px] border p-5 sm:p-6 backdrop-blur-md transition-shadow overflow-visible',
+                    style.bgClass,
+                    colSpan
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2 mb-4">
+                    <div>
+                      <h3 className="font-display text-[20px] sm:text-[22px] font-bold text-[#0F172A] leading-tight">
+                        {copy.genreLabels[genre.genreKey] || genre.genreLabel}
+                      </h3>
+                      <p className="mt-0.5 text-[12.5px] text-slate-600">{style.subtitle}</p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => onCheckProduct(item.title, mapGenreToCategory(item.genreKey))}
-                      className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#525CEB] px-3 text-[12.5px] font-semibold text-white hover:bg-[#4340C8] transition-colors"
+                      onClick={() =>
+                        setSelectedGenre(isExpanded ? 'all' : genre.genreKey)
+                      }
+                      className={cn(
+                        'inline-flex items-center gap-1 text-[13.5px] font-semibold shrink-0 hover:underline',
+                        style.accentText
+                      )}
                     >
-                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Check Truth</span>
+                      <span>{isExpanded ? copy.showAll : copy.viewAll}</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                    {hasLink && (
-                      <a
-                        href={item.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Open ${item.title} on ${item.store}`}
-                        className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-ink hover:border-[#525CEB] hover:text-[#4A47D5] transition-colors shrink-0"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      </a>
-                    )}
+                  </div>
+
+                  <div className={cn('grid gap-3.5 overflow-visible', innerGrid)}>
+                    {displayedItems.map((product, idx) => (
+                      <LiveProductPopoutCard
+                        key={product.id}
+                        product={product}
+                        checkTruthLabel={copy.checkTruth}
+                        openLabel={copy.openLabel}
+                        featured={!showFullGenre && displayedItems.length === 3 && idx === 0}
+                        onCheck={() =>
+                          onCheckProduct(
+                            product.title,
+                            mapGenreToCategory(product.genreKey),
+                            product.image || undefined
+                          )
+                        }
+                      />
+                    ))}
                   </div>
                 </div>
-              </article>
-            );
-          })}
-        </div>
-      </div>
+              );
+            })}
+          </div>
+
+          {selectedGenre === 'all' &&
+            feed.genres.some((genre) => genre.items.length > 3) && (
+              <div className="mt-8 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllProducts((prev) => !prev)}
+                  className="inline-flex min-h-[44px] min-w-[148px] items-center justify-center rounded-xl border border-[#BFC4FC] bg-[#F4F5FF] px-6 py-2.5 text-[14.5px] font-semibold text-[#5250E4] transition-colors hover:bg-[#E7E9FE]"
+                >
+                  {showAllProducts ? copy.showLess : copy.viewMore}
+                </button>
+              </div>
+            )}
+        </>
+      )}
     </section>
+  );
+}
+
+/**
+ * Pop-out hover card matching the original static ShowcaseGrid ProductPopoutCard behavior:
+ * Hover/focus lifts the card and scales the product image out past its border while expanding
+ * the full untruncated product title.
+ */
+function LiveProductPopoutCard({
+  product,
+  featured,
+  checkTruthLabel,
+  openLabel,
+  onCheck,
+}: {
+  product: LiveFeedProduct;
+  featured: boolean;
+  checkTruthLabel: string;
+  openLabel: string;
+  onCheck: () => void;
+}) {
+  const [imgHidden, setImgHidden] = useState(false);
+  const storeBadge = getStoreBadge(product.store);
+  const priceLabel =
+    product.extractedPrice !== null && product.extractedPrice > 0
+      ? formatCurrency(product.extractedPrice, product.currency || 'INR')
+      : product.priceRaw || 'Price unavailable';
+  const hasLink = /^https?:\/\//i.test(product.link);
+  const hasImg = !imgHidden && /^https?:\/\//i.test(product.image);
+
+  const badgeTone =
+    product.rating !== null && product.rating >= 4
+      ? 'bg-[#E8F8F0] border-[#BCE5D1] text-[#157A4B]'
+      : product.rating !== null && product.rating < 3.5
+        ? 'bg-[#FCE8E6] border-[#F2B8B5] text-[#A52222]'
+        : 'bg-[#FFF4D6] border-[#F5D07A] text-[#805000]';
+
+  return (
+    <div
+      className={cn(
+        'group relative z-0 hover:z-40 focus-within:z-40 overflow-visible',
+        featured && 'min-[480px]:col-span-2'
+      )}
+    >
+      <article
+        onClick={onCheck}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onCheck();
+          }
+        }}
+        className={cn(
+          'relative flex h-full cursor-pointer flex-col rounded-2xl border border-white bg-white p-3.5 shadow-soft transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          'sm:group-hover:shadow-popout sm:group-hover:border-[#525CEB]/40 sm:group-hover:scale-[1.03] sm:group-hover:-translate-y-1',
+          'group-focus-within:shadow-popout group-focus-within:border-[#525CEB]/60'
+        )}
+      >
+        {/* Image stage — pops physically OUT of the card container on hover */}
+        <div
+          className={cn(
+            'relative flex items-center justify-center rounded-xl bg-white p-2 overflow-visible shrink-0',
+            featured ? 'h-[168px] w-full' : 'h-[138px] w-full'
+          )}
+        >
+          {hasImg ? (
+            <img
+              src={product.image}
+              alt={product.title}
+              loading="lazy"
+              onError={() => setImgHidden(true)}
+              className={cn(
+                'h-full w-full object-contain rounded-lg transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] origin-center',
+                'sm:group-hover:scale-[1.28] sm:group-hover:-translate-y-5 sm:group-hover:drop-shadow-[0_18px_28px_rgba(15,23,42,0.28)] sm:group-hover:z-50',
+                'group-focus-within:scale-[1.05] sm:group-focus-within:scale-[1.22] sm:group-focus-within:-translate-y-4'
+              )}
+            />
+          ) : (
+            <span className="text-[12px] font-medium text-slate-400">No preview</span>
+          )}
+
+          {/* Floating badge that lifts out on hover */}
+          {product.rating !== null && (
+            <span
+              className={cn(
+                'pointer-events-none absolute -top-2 -right-2 inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11px] font-bold shadow-sm transition-all duration-200 tabular-nums',
+                badgeTone,
+                'opacity-95 group-hover:opacity-100 group-hover:scale-110 group-hover:-translate-y-1'
+              )}
+            >
+              <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+              <span>{product.rating.toFixed(1)}</span>
+            </span>
+          )}
+        </div>
+
+        {/* Text content (truncates neatly idle, expands cleanly on hover) */}
+        <div className="mt-3 flex flex-1 flex-col min-w-0">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 truncate">
+            {product.store}
+          </span>
+          <h4 className="mt-0.5 text-[13.5px] font-semibold text-ink leading-snug line-clamp-1 group-hover:line-clamp-none transition-all">
+            {product.title}
+          </h4>
+
+          <div className="mt-2 flex items-center gap-1.5">
+            <span
+              className={cn(
+                'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold',
+                storeBadge.bg
+              )}
+              aria-hidden="true"
+            >
+              {storeBadge.glyph}
+            </span>
+            <span className="font-display text-[15px] font-bold text-[#0F172A] tabular-nums">
+              {priceLabel}
+            </span>
+            {product.reviews !== null && (
+              <span className="text-[11px] text-slate-400 tabular-nums truncate">
+                ({product.reviews.toLocaleString('en-IN')})
+              </span>
+            )}
+          </div>
+
+          {product.delivery && (
+            <p className="mt-1.5 text-[11.5px] font-medium text-slate-500 line-clamp-1">
+              {product.delivery}
+            </p>
+          )}
+
+          <div className="mt-auto flex items-center gap-2 pt-3 border-t border-slate-100">
+            <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#5250E4] group-hover:underline">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{checkTruthLabel}</span>
+            </span>
+            {hasLink && (
+              <a
+                href={product.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                aria-label={`Open ${product.title} on ${product.store}`}
+                className="ml-auto inline-flex items-center gap-1 rounded-lg border border-[#D7DAFE] bg-[#EEF0FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#4A47D5] hover:bg-[#DFE3FE] transition-colors"
+              >
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                <span>{openLabel}</span>
+              </a>
+            )}
+          </div>
+        </div>
+      </article>
+    </div>
   );
 }

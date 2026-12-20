@@ -6,7 +6,19 @@ export type ProofCartFeature =
   | 'source_fact_sheet';
 export type ProductCategory = 'electronics' | 'cosmetics' | 'packaged_food';
 export type RequestedCategory = 'auto' | ProductCategory;
-export type SupportedLanguage = 'en' | 'hi' | 'gu';
+export type SupportedLanguage =
+  | 'en'
+  | 'hi'
+  | 'gu'
+  | 'mr'
+  | 'ta'
+  | 'te'
+  | 'bn'
+  | 'kn'
+  | 'ml'
+  | 'pa'
+  | 'es'
+  | 'fr';
 
 export type ClaimVerdict = 'Supported' | 'Unsupported' | 'Contradicted' | 'Vague';
 export type ClaimType =
@@ -47,6 +59,31 @@ export interface PriceComparisonOffer {
   rating: number | null;
   reviews: number | null;
   thumbnail: string;
+}
+
+export interface ReviewSnippet {
+  platform: string;
+  title: string;
+  url: string;
+  snippet: string;
+  date?: string;
+  source_type?: string;
+}
+
+export interface ReviewPlatformSummary {
+  platform: string;
+  sentiment: 'positive' | 'mixed' | 'negative';
+  summary: string;
+  source_url?: string;
+}
+
+export interface ReviewSummaryPayload {
+  overall_summary: string;
+  pros: string[];
+  cons: string[];
+  recurring_complaints: string[];
+  by_platform: ReviewPlatformSummary[];
+  sample_size: number;
 }
 
 export interface SpecEntry {
@@ -274,6 +311,8 @@ export interface ProductReportRecord {
   input_type?: 'text' | 'url' | 'barcode' | 'image' | null;
   vision_summary?: string;
   price_comparison?: PriceComparisonOffer[];
+  review_snippets?: ReviewSnippet[];
+  review_summary?: ReviewSummaryPayload | null;
   localized?: Partial<Record<SupportedLanguage, PlainLanguageSummary>>;
 }
 
@@ -328,6 +367,8 @@ export interface CheckProductResponse {
   input_type?: 'text' | 'url' | 'barcode' | 'image' | null;
   vision_summary?: string | null;
   price_comparison?: PriceComparisonOffer[] | null;
+  review_snippets?: ReviewSnippet[] | null;
+  review_summary?: ReviewSummaryPayload | null;
 }
 
 export interface DisambiguationOption {

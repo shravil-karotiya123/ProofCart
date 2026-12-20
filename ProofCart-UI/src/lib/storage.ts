@@ -1,4 +1,8 @@
-import type { HistoryEntry, ProofCartSettings } from '@/types/report';
+import type { HistoryEntry, ProofCartSettings, SupportedLanguage } from '@/types/report';
+
+const SUPPORTED_LANG_SET = new Set<SupportedLanguage>([
+  'en', 'hi', 'gu', 'mr', 'ta', 'te', 'bn', 'kn', 'ml', 'pa', 'es', 'fr',
+]);
 
 const HISTORY_KEY = 'proofcart.history.v1';
 const SETTINGS_KEY = 'proofcart.settings.v1';
@@ -20,10 +24,11 @@ export function loadSettings(): ProofCartSettings {
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<ProofCartSettings>;
     const rawUrl = typeof parsed.webhookUrl === 'string' ? parsed.webhookUrl.trim() : '';
-    const lang: ProofCartSettings['defaultLanguage'] =
-      parsed.defaultLanguage === 'hi' || parsed.defaultLanguage === 'gu'
-        ? parsed.defaultLanguage
-        : 'en';
+    const lang: ProofCartSettings['defaultLanguage'] = SUPPORTED_LANG_SET.has(
+      parsed.defaultLanguage as SupportedLanguage
+    )
+      ? (parsed.defaultLanguage as SupportedLanguage)
+      : 'en';
 
     // One-time upgrade for browsers that saved empty v1 settings before .env was wired
     if (!parsed.settingsVersion && !rawUrl && ENV_WEBHOOK_URL) {

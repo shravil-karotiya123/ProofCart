@@ -5,17 +5,20 @@ import { Header, type ActiveRoute } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { BuyhatkeHero } from '@/components/home/BuyhatkeHero';
 import { LiveGenreFeed } from '@/components/home/LiveGenreFeed';
-import { ShowcaseGrid } from '@/components/home/ShowcaseGrid';
 import { AnalysisProgress } from '@/components/progress/AnalysisProgress';
 import { ProductReportView } from '@/components/report/ProductReportView';
 import { ComparisonView } from '@/components/compare/ComparisonView';
 import { HistoryView } from '@/components/history/HistoryView';
 import { ComparePickerModal } from '@/components/modals/ComparePickerModal';
+import { FeatureActionModal } from '@/components/modals/FeatureActionModal';
 import { DisambiguationModal } from '@/components/modals/DisambiguationModal';
+import { BarcodeScannerModal } from '@/components/modals/BarcodeScannerModal';
 import { ConnectionDrawer } from '@/components/modals/ConnectionDrawer';
 import { EDITORIAL_EASE } from '@/components/ui/Primitives';
+import { SHOWCASE_PRODUCTS } from '@/data/showcaseCatalog';
 import { localizeProduct } from '@/data/sampleReports';
 import { createAnySampleResponse, runComparisonCheck, runFeatureCheck, runProductCheck } from '@/lib/api';
+import { UI_COPY } from '@/lib/i18n';
 import {
   clearHistory,
   loadHistory,
@@ -45,16 +48,26 @@ interface NavSnapshot {
   comparison: CheckProductResponse | null;
 }
 
-function getBackLabel(prevRoute: ActiveRoute | null): string {
+interface PendingProductAction {
+  kind: 'draft' | 'sample';
+  draft?: CheckRequestDraft;
+  sampleId?: string;
+  label: string;
+  image?: string | null;
+  modeLabel?: string;
+}
+
+function getBackLabel(prevRoute: ActiveRoute | null, language: SupportedLanguage): string {
+  const copy = UI_COPY[language];
   switch (prevRoute) {
     case 'compare':
-      return 'Back to Compare';
+      return copy.backToCompare;
     case 'history':
-      return 'Back to History';
+      return copy.backToHistory;
     case 'report':
-      return 'Back to Report';
+      return copy.backToReport;
     default:
-      return 'Back to Home';
+      return copy.backToHome;
   }
 }
 
@@ -102,6 +115,9 @@ export default function App() {
     'noise-over-ear-headphones',
   ]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingProductAction | null>(null);
+  const [pickerCustomQuery, setPickerCustomQuery] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const navStackRef = useRef<NavSnapshot[]>([{ route: 'home', report: null, comparison: null }]);
@@ -279,6 +295,13 @@ export default function App() {
             : Array.isArray(resp.price_comparison)
               ? resp.price_comparison
               : localizedBase.price_comparison,
+        review_snippets:
+          Array.isArray(localizedBase.review_snippets) && localizedBase.review_snippets.length > 0
+            ? localizedBase.review_snippets
+            : Array.isArray(resp.review_snippets)
+              ? resp.review_snippets
+              : localizedBase.review_snippets,
+        review_summary: localizedBase.review_summary ?? resp.review_summary ?? null,
       };
       navigateTo(
         {
@@ -476,9 +499,18 @@ export default function App() {
 
   const openSampleById = useCallback(
     (sampleId: string) => {
-      executeFeatureCheck('source_fact_sheet', sampleId);
+      const showcase = SHOWCASE_PRODUCTS.find((item) => item.id === sampleId);
+      const fallbackResp = showcase ? null : createAnySampleResponse(sampleId, language);
+      const label = showcase?.fullTitle || showcase?.shortTitle || fallbackResp?.products[0]?.canonical_name || sampleId;
+      setPendingAction({
+        kind: 'sample',
+        sampleId,
+        label,
+        image: showcase?.image || null,
+        modeLabel: showcase?.storeLabel || undefined,
+      });
     },
-    [executeFeatureCheck]
+    [language]
   );
 
   const handleOpenCompareSample = useCallback(
@@ -549,6 +581,7 @@ export default function App() {
 
   const handleOpenFeaturePicker = useCallback(
     (feature: ProofCartFeature, initialIds?: string[]) => {
+      setPickerCustomQuery(null);
       setPickerFeature(feature);
       setPickerInitialIds(
         initialIds && initialIds.length > 0
@@ -562,9 +595,42 @@ export default function App() {
     [compareSelectedIds]
   );
 
+  const handleSelectPendingFeature = useCallback(
+    (feature: ProofCartFeature) => {
+      const pending = pendingAction;
+      setPendingAction(null);
+      if (!pending) return;
+
+      if (pending.kind === 'sample' && pending.sampleId) {
+        if (feature === 'evidence_compare') {
+          setPickerCustomQuery(null);
+          setPickerFeature('evidence_compare');
+          setPickerInitialIds([pending.sampleId]);
+          setComparePickerOpen(true);
+        } else {
+          executeFeatureCheck(feature, pending.sampleId);
+        }
+        return;
+      }
+
+      if (pending.kind === 'draft' && pending.draft) {
+        if (feature === 'evidence_compare') {
+          setPickerCustomQuery(pending.draft.value);
+          setPickerFeature('evidence_compare');
+          setPickerInitialIds([]);
+          setComparePickerOpen(true);
+        } else {
+          executeCheck(pending.draft, FEATURE_META[feature].sectionId);
+        }
+      }
+    },
+    [executeCheck, executeFeatureCheck, pendingAction]
+  );
+
   const handleConfirmCustomLive = useCallback(
     async (feature: ProofCartFeature, queries: string[], category: RequestedCategory) => {
       setComparePickerOpen(false);
+      setPickerCustomQuery(null);
       if (feature === 'evidence_compare') {
         abortRef.current?.abort();
         const controller = new AbortController();
@@ -636,6 +702,7 @@ export default function App() {
   );
 
   const handleAddToCompare = (productId: string) => {
+    setPickerCustomQuery(null);
     setCompareSelectedIds((prev) => {
       const next = prev.includes(productId)
         ? prev
@@ -683,8 +750,9 @@ export default function App() {
             quickQuery={quickQuery}
             onQuickQueryChange={setQuickQuery}
             onQuickSearchSubmit={(val) => {
+              const mode = detectMode(val);
               const nextDraft: CheckRequestDraft = {
-                mode: detectMode(val),
+                mode,
                 value: val,
                 category: 'auto',
                 language,
@@ -692,13 +760,17 @@ export default function App() {
               setQuickQuery('');
               setSelectedImage(null);
               setImageError(null);
-              executeCheck(nextDraft);
+              setPendingAction({
+                kind: 'draft',
+                draft: nextDraft,
+                label: val,
+                modeLabel: mode === 'url' ? 'URL' : mode === 'barcode' ? 'Barcode' : 'Text',
+              });
             }}
             onBarcodeClick={() => {
               setSelectedImage(null);
               setImageError(null);
-              setQuickQuery('8901030865279');
-              document.getElementById('global-search-input')?.focus();
+              setBarcodeScannerOpen(true);
             }}
             selectedImage={selectedImage}
             imageError={imageError}
@@ -721,9 +793,10 @@ export default function App() {
             onImageSubmit={() => {
               if (!selectedImage) return;
               const hint = quickQuery.trim();
+              const label = hint || selectedImage.fileName;
               const nextDraft: CheckRequestDraft = {
                 mode: 'image',
-                value: hint || selectedImage.fileName,
+                value: label,
                 category: 'auto',
                 language,
                 imageBase64: selectedImage.base64,
@@ -734,7 +807,13 @@ export default function App() {
               setQuickQuery('');
               setSelectedImage(null);
               setImageError(null);
-              executeCheck(nextDraft);
+              setPendingAction({
+                kind: 'draft',
+                draft: nextDraft,
+                label,
+                image: selectedImage.previewUrl,
+                modeLabel: 'Image',
+              });
             }}
             compareQueueCount={activeComparison ? activeComparison.products.length : compareSelectedIds.length}
           />
@@ -779,19 +858,20 @@ export default function App() {
                   />
 
                   <LiveGenreFeed
-                    onCheckProduct={(query, category) => {
-                      executeCheck({
-                        mode: 'product',
-                        value: query,
-                        category,
-                        language,
+                    language={language}
+                    onCheckProduct={(query, category, image) => {
+                      setPendingAction({
+                        kind: 'draft',
+                        draft: {
+                          mode: 'product',
+                          value: query,
+                          category,
+                          language,
+                        },
+                        label: query,
+                        image: image || null,
                       });
                     }}
-                  />
-
-                  <ShowcaseGrid
-                    onOpenProduct={openSampleById}
-                    onAddToCompare={handleAddToCompare}
                   />
                 </motion.div>
               )}
@@ -832,7 +912,7 @@ export default function App() {
                   <ProductReportView
                     product={activeReport}
                     language={language}
-                    backLabel={getBackLabel(prevRoute)}
+                    backLabel={getBackLabel(prevRoute, language)}
                     onBack={handleBack}
                     onCompareProduct={() => handleAddToCompare(activeReport.sample_id || 'pink-tws-earbuds')}
                     onCheckAnother={() => {
@@ -857,7 +937,7 @@ export default function App() {
                 >
                   <ComparisonView
                     response={activeComparison}
-                    backLabel={getBackLabel(prevRoute)}
+                    backLabel={getBackLabel(prevRoute, language)}
                     onBack={handleBack}
                     onOpenPicker={() => handleOpenFeaturePicker('evidence_compare', compareSelectedIds)}
                     onOpenProduct={(product) => {
@@ -883,7 +963,7 @@ export default function App() {
                 >
                   <HistoryView
                     entries={history}
-                    backLabel={getBackLabel(prevRoute)}
+                    backLabel={getBackLabel(prevRoute, language)}
                     onBack={handleBack}
                     onOpenEntry={(entry) => openReport(entry.response)}
                     onDeleteEntry={(id) => setHistory(removeHistoryEntry(id))}
@@ -904,10 +984,20 @@ export default function App() {
             </AnimatePresence>
           </main>
 
-          <Footer onOpenSettings={() => setSettingsOpen(true)} />
+          <Footer language={language} onOpenSettings={() => setSettingsOpen(true)} />
         </div>
 
         {/* Modals & Drawers */}
+        <FeatureActionModal
+          open={pendingAction !== null}
+          productLabel={pendingAction?.label || ''}
+          productImage={pendingAction?.image || null}
+          modeLabel={pendingAction?.modeLabel}
+          language={language}
+          onClose={() => setPendingAction(null)}
+          onSelectFeature={handleSelectPendingFeature}
+        />
+
         <DisambiguationModal
           query={disambiguateQuery}
           options={disambiguateOptions}
@@ -922,12 +1012,17 @@ export default function App() {
           open={comparePickerOpen}
           feature={pickerFeature}
           initialSelectedIds={pickerInitialIds}
+          initialCustomQuery={pickerCustomQuery}
           history={history}
-          onClose={() => setComparePickerOpen(false)}
+          onClose={() => {
+            setComparePickerOpen(false);
+            setPickerCustomQuery(null);
+          }}
           onFeatureChange={setPickerFeature}
           onConfirmCompare={handleOpenCompareSample}
           onConfirmSingle={(feat, sampleId) => {
             setComparePickerOpen(false);
+            setPickerCustomQuery(null);
             executeFeatureCheck(feat, sampleId);
           }}
           onConfirmCustomLive={handleConfirmCustomLive}
@@ -938,6 +1033,26 @@ export default function App() {
           settings={settings}
           onClose={() => setSettingsOpen(false)}
           onSave={handleSaveSettings}
+        />
+
+        <BarcodeScannerModal
+          open={barcodeScannerOpen}
+          onClose={() => setBarcodeScannerOpen(false)}
+          onDetected={(barcode) => {
+            setBarcodeScannerOpen(false);
+            setQuickQuery('');
+            setPendingAction({
+              kind: 'draft',
+              draft: {
+                mode: 'barcode',
+                value: barcode,
+                category: 'auto',
+                language,
+              },
+              label: barcode,
+              modeLabel: 'Barcode',
+            });
+          }}
         />
       </div>
     </MotionConfig>

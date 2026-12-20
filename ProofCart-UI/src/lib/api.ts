@@ -78,10 +78,14 @@ export function findSampleMatches(draft: CheckRequestDraft): DisambiguationOptio
   });
 }
 
+function toWebhookLanguage(lang: SupportedLanguage): 'en' | 'hi' | 'gu' {
+  return lang === 'hi' || lang === 'gu' ? lang : 'en';
+}
+
 function buildWebhookPayload(draft: CheckRequestDraft) {
   const base: Record<string, string> = {
     category: draft.category,
-    language: draft.language,
+    language: toWebhookLanguage(draft.language),
   };
   const trimmed = draft.value.trim();
   if (draft.mode === 'image' && draft.imageBase64) {
@@ -243,7 +247,7 @@ export async function runFeatureCheck(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         feature,
-        language,
+        language: toWebhookLanguage(language),
         static_product: staticResp.products[0],
       }),
       signal: controller.signal,
@@ -319,7 +323,7 @@ export async function runComparisonCheck(
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             feature: 'evidence_compare',
-            language,
+            language: toWebhookLanguage(language),
             static_products: staticProducts,
           }),
           signal: controller.signal,
@@ -368,7 +372,7 @@ export async function runComparisonCheck(
             product: i.product || '',
             ...(i.category && i.category !== 'auto' ? { category: i.category } : {}),
           })),
-          language,
+          language: toWebhookLanguage(language),
         }),
         signal: controller.signal,
       });

@@ -93,9 +93,9 @@ export function Header({
           <div className="flex items-center gap-2 min-w-0 truncate">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#FDF0B5]" aria-hidden="true" />
             <p className="truncate">
-              Verify any product before buying — paste a name, link, barcode, or photo.{' '}
+              {copy.topBarText}{' '}
               <span className="hidden md:inline font-semibold text-white">
-                Works across Amazon, Flipkart &amp; Nykaa
+                Amazon · Flipkart · Nykaa
               </span>
             </p>
           </div>
@@ -114,7 +114,7 @@ export function Header({
                 onChange={(e) => onLanguageChange(e.target.value as SupportedLanguage)}
                 className="bg-transparent text-[12px] font-medium text-white cursor-pointer focus-visible:outline-none"
               >
-                {(['en', 'hi', 'gu'] as SupportedLanguage[]).map((code) => (
+                {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((code) => (
                   <option key={code} value={code} className="text-ink">
                     {LANGUAGE_LABELS[code].native}
                   </option>
@@ -172,28 +172,12 @@ export function Header({
                   }}
                   className="inline-flex items-center rounded-lg px-3 py-1.5 text-[14.5px] font-medium text-ink-muted hover:bg-primary-soft/50 hover:text-ink transition-colors"
                 >
-                  Audited Products
+                  {copy.navAuditedProducts}
                 </button>
               </nav>
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="hidden sm:inline-flex items-center gap-2 rounded-full border border-border bg-white px-3 py-1.5 text-[13px] font-medium text-ink hover:border-primary/50 hover:bg-primary-soft/30 transition-colors"
-                aria-label="Open pipeline connection settings"
-              >
-                <span
-                  className={cn(
-                    'h-2 w-2 rounded-full',
-                    isLive ? 'bg-emerald-500' : 'bg-amber-500'
-                  )}
-                />
-                <span>{isLive ? 'Live n8n' : 'Sample mode'}</span>
-                <SlidersHorizontal className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
-              </button>
-
               <button
                 type="button"
                 onClick={onOpenSettings}
@@ -285,8 +269,8 @@ export function Header({
                 }}
                 placeholder={
                   selectedImage
-                    ? 'Optional hint (brand/model) or press Scan'
-                    : 'Search any product or food (e.g. Maggi, boAt Airdopes 141), link, or barcode'
+                    ? copy.searchPlaceholderImage
+                    : copy.searchPlaceholder
                 }
                 className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-[14.5px] text-ink placeholder:text-slate-400 focus-visible:outline-none"
               />
@@ -302,7 +286,7 @@ export function Header({
 
               {/* Compact "supports" badge cluster echoing Buyhatke screenshot */}
               <div className="hidden lg:flex items-center gap-1.5 px-3 border-r border-slate-200 mr-2 shrink-0">
-                <span className="text-[11px] text-slate-400">supports</span>
+                <span className="text-[11px] text-slate-400">{copy.supportsLabel}</span>
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FEF3C7] text-[10px] font-extrabold text-[#1E293B]">
                   a
                 </span>
@@ -346,7 +330,7 @@ export function Header({
                 type="submit"
                 className="min-h-[38px] rounded-lg bg-[#525CEB] px-3.5 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4340C8] transition-colors shrink-0"
               >
-                {selectedImage ? 'Scan' : 'Check'}
+                {selectedImage ? copy.scanBtn : copy.checkBtn}
               </button>
             </form>
 
@@ -357,7 +341,7 @@ export function Header({
               className="hidden sm:inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-[#D7DAFE] bg-[#EEF0FF] px-4 text-[14px] font-semibold text-[#4A47D5] hover:bg-[#E1E4FE] transition-colors shrink-0"
             >
               <Heart className="h-4 w-4 fill-[#525CEB] text-[#525CEB]" aria-hidden="true" />
-              <span>Compare</span>
+              <span>{copy.navCompare}</span>
               {compareQueueCount > 0 && (
                 <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#525CEB] px-1 text-[11px] font-bold text-white tabular-nums">
                   {compareQueueCount}

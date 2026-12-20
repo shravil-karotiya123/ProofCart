@@ -9,42 +9,27 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { cn } from '@/lib/cn';
+import { resolveAssetUrl } from '@/lib/assets';
 import type { ClaimVerdict, FlagSeverity } from '@/types/report';
 
 export const EDITORIAL_EASE = [0.22, 1, 0.36, 1] as const;
 
 export function BrandMark({ compact = false }: { compact?: boolean }) {
+  const logoSrc = resolveAssetUrl(
+    compact
+      ? 'images/logo/proofcart-logo-mark.jpg'
+      : 'images/logo/proofcart-logo-full.jpg'
+  );
   return (
-    <span className="inline-flex items-center gap-2.5 select-none">
-      {/* Buyhatke-inspired rounded purple icon mark tailored to ProofCart */}
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#5A57E9] to-[#4440C4] shadow-sm">
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M4 9.5L7 4H17L20 9.5V19C20 20.1 19.1 21 18 21H6C4.9 21 4 20.1 4 19V9.5Z"
-            stroke="#FFFFFF"
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M8.7 14.2L11 16.5L15.6 11.7"
-            stroke="#FFFFFF"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
-      {!compact && (
-        <span className="font-display text-[22px] font-extrabold tracking-[-0.03em] text-[#5250E4] leading-none">
-          proofcart
-        </span>
-      )}
+    <span className="inline-flex items-center select-none">
+      <img
+        src={logoSrc}
+        alt="ProofCart"
+        className={cn(
+          'mix-blend-multiply object-contain',
+          compact ? 'h-11 w-11' : 'h-11 sm:h-12 w-auto max-w-[220px]'
+        )}
+      />
     </span>
   );
 }

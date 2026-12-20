@@ -42,6 +42,7 @@ export function formatSourceKeyLabel(key: string): string {
     firecrawl_canonical_page: 'Canonical product page',
     submitted_url: 'Submitted product page',
     barcode_open_food_facts: 'Open Food Facts barcode',
+    barcode_open_beauty_facts: 'Open Beauty Facts barcode',
     vision_scan: 'Scanned product image (Gemini Vision)',
   };
   return map[key] || key.replace(/_/g, ' ');

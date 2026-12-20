@@ -19,6 +19,7 @@ interface ComparePickerModalProps {
   open: boolean;
   feature: ProofCartFeature;
   initialSelectedIds: string[];
+  initialCustomQuery?: string | null;
   history: HistoryEntry[];
   onClose: () => void;
   onFeatureChange: (feature: ProofCartFeature) => void;
@@ -42,6 +43,7 @@ export function ComparePickerModal({
   open,
   feature,
   initialSelectedIds,
+  initialCustomQuery = null,
   history,
   onClose,
   onFeatureChange,
@@ -70,7 +72,14 @@ export function ComparePickerModal({
     if (!dialog) return;
 
     if (open && !wasOpenRef.current) {
-      setSourceTab('catalog');
+      const trimmedCustom = initialCustomQuery?.trim() || '';
+      if (trimmedCustom) {
+        setSourceTab('custom');
+        setCustomSingle(trimmedCustom);
+        setCustomCompareInputs([trimmedCustom, '', '']);
+      } else {
+        setSourceTab('catalog');
+      }
       setSearchQuery('');
       setCategoryFilter('all');
       setValidationNote(null);
@@ -90,7 +99,7 @@ export function ComparePickerModal({
       dialog.close();
     }
     wasOpenRef.current = open;
-  }, [open, initialSelectedIds, allProducts, isCompare, meta.defaultIds]);
+  }, [open, initialSelectedIds, initialCustomQuery, allProducts, isCompare, meta.defaultIds]);
 
   // Progressive fallback for light dismiss on browsers lacking `closedby="any"`
   useEffect(() => {
